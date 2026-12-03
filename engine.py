@@ -12,7 +12,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import requests
-from scipy.stats import mannwhitneyu
+from scipy.stats import mannwhitneyu, spearmanr
 from statsmodels.tsa.stattools import coint
 from statsmodels.tsa.vector_ar.vecm import coint_johansen
 
@@ -367,6 +367,79 @@ def _mann_whitney(a_vals: list[float], b_vals: list[float]) -> dict[str, float |
     return {"u_stat": round(float(res.statistic), 4), "p_value": round(float(res.pvalue), 4)}
 
 
+def _spearman(x: list[float], y: list[float]) -> dict[str, float | None]:
+    if len(x) < 4 or np.std(x) == 0 or np.std(y) == 0:
+        return {"rho": None, "p_value": None}
+    rho, pval = spearmanr(x, y)
+    return {"rho": round(float(rho), 4), "p_value": round(float(pval), 4)}
+
+
+def _evaluate_problematic(
+    pair_rows: list[dict[str, Any]],
+    groups: dict[str, dict[str, Any]],
+    stats_tests: dict[str, Any],
+) -> dict[str, Any]:
+    """Evaluate H1 (stability) and H2 (risk-adjusted performance) against the research question."""
+    gc = groups["esg_close"]
+    gd = groups["esg_distant"]
+    gaps = [r["esg_gap"] for r in pair_rows]
+    sp_br = _spearman(gaps, [r["breakdown_rate"] for r in pair_rows])
+    sp_sh = _spearman(gaps, [r["sharpe"] for r in pair_rows])
+
+    d_br = (gc["mean_breakdown_rate"] - gd["mean_breakdown_rate"]) if (gc["count"] and gd["count"]) else None
+    p_br = stats_tests["breakdown_rate_mwu"]["p_value"]
+    if d_br is None:
+        h1_status, h1_ok = "Données insuffisantes", False
+    elif d_br < 0 and p_br is not None and p_br < 0.05:
+        h1_status, h1_ok = "Validée (p < 0.05)", True
+    elif d_br < 0 and p_br is not None and p_br < 0.10:
+        h1_status, h1_ok = "Tendance positive (p < 0.10)", True
+    elif d_br < 0:
+        h1_status, h1_ok = "Directionnelle (non signif.)", False
+    else:
+        h1_status, h1_ok = "Non validée", False
+
+    d_sh = (gc["mean_sharpe"] - gd["mean_sharpe"]) if (gc["count"] and gd["count"]) else None
+    d_mdd = (gc["mean_max_drawdown"] - gd["mean_max_drawdown"]) if (gc["count"] and gd["count"]) else None
+    p_sh = stats_tests["sharpe_mwu"]["p_value"]
+    if d_sh is None:
+        h2_status, h2_ok = "Données insuffisantes", False
+    elif d_sh > 0 and p_sh is not None and p_sh < 0.05:
+        h2_status, h2_ok = "Validée (p < 0.05)", True
+    elif d_sh > 0:
+        h2_status, h2_ok = "Directionnelle (non signif.)", False
+    else:
+        h2_status, h2_ok = "Non validée", False
+
+    if h1_ok and h2_ok:
+        overall = "Confirmée"
+    elif h1_ok or (d_br is not None and d_br < 0 and d_sh is not None and d_sh > 0):
+        overall = "Partiellement confirmée"
+    else:
+        overall = "Non confirmée"
+
+    return {
+        "overall": overall,
+        "h1_stability": {
+            "status": h1_status,
+            "passed": h1_ok,
+            "delta_breakdown_rate": round(d_br, 4) if d_br is not None else None,
+            "mwu_p": p_br,
+            "spearman_rho": sp_br["rho"],
+            "spearman_p": sp_br["p_value"],
+        },
+        "h2_performance": {
+            "status": h2_status,
+            "passed": h2_ok,
+            "delta_sharpe": round(d_sh, 4) if d_sh is not None else None,
+            "delta_max_dd": round(d_mdd, 4) if d_mdd is not None else None,
+            "mwu_p": p_sh,
+            "spearman_rho": sp_sh["rho"],
+            "spearman_p": sp_sh["p_value"],
+        },
+    }
+
+
 def compare_groups(
     universe_df: pd.DataFrame,
     prices_df: pd.DataFrame,
@@ -432,8 +505,27 @@ def compare_groups(
     esg_close = [r for r in pair_rows if r["esg_group"] == "ESG-Close"]
     esg_distant = [r for r in pair_rows if r["esg_group"] == "ESG-Distant"]
     price_only = [r for r in pair_rows if r["formation_eg_pvalue"] < 0.05]
+    esg_close_coint = [r for r in esg_close if r["formation_eg_pvalue"] < 0.05]
 
     pair_rows.sort(key=lambda r: (r["breakdown_rate"], -r["sharpe"]))
+
+    groups = {
+        "esg_close": _aggregate_group(esg_close),
+        "esg_distant": _aggregate_group(esg_distant),
+        "price_only": _aggregate_group(price_only),
+        "esg_close_coint": _aggregate_group(esg_close_coint),
+        "all_pairs": _aggregate_group(pair_rows),
+    }
+    stats_tests = {
+        "breakdown_rate_mwu": _mann_whitney(
+            [r["breakdown_rate"] for r in esg_close],
+            [r["breakdown_rate"] for r in esg_distant],
+        ),
+        "sharpe_mwu": _mann_whitney(
+            [r["sharpe"] for r in esg_close],
+            [r["sharpe"] for r in esg_distant],
+        ),
+    }
 
     return {
         "params": {
@@ -446,21 +538,8 @@ def compare_groups(
             "esg_threshold": round(threshold, 2),
             "cost_bps": cost_bps,
         },
-        "groups": {
-            "esg_close": _aggregate_group(esg_close),
-            "esg_distant": _aggregate_group(esg_distant),
-            "price_only": _aggregate_group(price_only),
-            "all_pairs": _aggregate_group(pair_rows),
-        },
-        "stats_tests": {
-            "breakdown_rate_mwu": _mann_whitney(
-                [r["breakdown_rate"] for r in esg_close],
-                [r["breakdown_rate"] for r in esg_distant],
-            ),
-            "sharpe_mwu": _mann_whitney(
-                [r["sharpe"] for r in esg_close],
-                [r["sharpe"] for r in esg_distant],
-            ),
-        },
+        "groups": groups,
+        "stats_tests": stats_tests,
+        "hypothesis_verdict": _evaluate_problematic(pair_rows, groups, stats_tests),
         "pairs": pair_rows,
     }
