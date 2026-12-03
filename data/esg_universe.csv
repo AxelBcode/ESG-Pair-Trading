@@ -1,0 +1,29 @@
+ticker,company,sector,esg_risk
+NEE,NextEra Energy,Utilities,25.0
+DUK,Duke Energy,Utilities,27.2
+AWK,American Water Works,Utilities,21.8
+ED,Consolidated Edison,Utilities,24.5
+AEP,American Electric Power,Utilities,31.4
+D,Dominion Energy,Utilities,34.1
+SO,Southern Company,Utilities,38.6
+PEP,PepsiCo,Consumer Staples,19.6
+KO,Coca-Cola,Consumer Staples,21.3
+CL,Colgate-Palmolive,Consumer Staples,22.8
+PG,Procter & Gamble,Consumer Staples,24.1
+WMT,Walmart,Consumer Staples,25.4
+MO,Altria Group,Consumer Staples,31.9
+TSN,Tyson Foods,Consumer Staples,36.2
+SLB,SLB,Energy,25.8
+BKR,Baker Hughes,Energy,26.4
+HAL,Halliburton,Energy,28.9
+COP,ConocoPhillips,Energy,34.5
+CVX,Chevron,Energy,36.8
+XOM,ExxonMobil,Energy,41.2
+OXY,Occidental Petroleum,Energy,42.6
+ACN,Accenture,Information Technology,10.2
+NVDA,NVIDIA,Information Technology,13.6
+MSFT,Microsoft,Information Technology,15.1
+AAPL,Apple,Information Technology,16.7
+INTC,Intel,Information Technology,21.9
+TXN,Texas Instruments,Information Technology,22.6
+MU,Micron Technology,Information Technology,25.2

@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESG-Filtered Pairs Trading | Cointegration Stability Study</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --navy: #1E2761;
+      --navy-light: #2B3A82;
+      --gold: #C9A227;
+      --bg: #F4F6FB;
+      --card: #FFFFFF;
+      --text: #1B1B1F;
+      --muted: #5A6472;
+      --border: #DCE2EE;
+      --green: #1B7F5C;
+      --red: #B8333A;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Calibri, system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      background: linear-gradient(120deg, var(--navy), var(--navy-light));
+      color: #fff;
+      padding: 20px 28px;
+      border-bottom: 4px solid var(--gold);
+    }
+    header h1 { margin: 0 0 4px; font-size: 1.45rem; }
+    header p { margin: 0; font-size: 0.92rem; color: #CADCFC; }
+    main { max-width: 1280px; margin: 20px auto; padding: 0 18px 40px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 20px;
+      margin-bottom: 18px;
+      box-shadow: 0 2px 6px rgba(30,39,97,0.05);
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 1.05rem;
+      color: var(--navy);
+      border-left: 4px solid var(--gold);
+      padding-left: 10px;
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+      align-items: end;
+    }
+    label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    input, select {
+      width: 100%;
+      padding: 7px 9px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.88rem;
+      background: #fff;
+    }
+    button {
+      background: var(--navy);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 14px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.88rem;
+    }
+    button:hover { background: var(--navy-light); }
+    button.secondary { background: #fff; color: var(--navy); border: 1px solid var(--navy); }
+    .upload-row {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+    }
+    .kpi-box {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      background: #FAFBFD;
+    }
+    .kpi-box h3 { margin: 0 0 8px; font-size: 0.96rem; color: var(--navy); display: flex; justify-content: space-between; }
+    .kpi-row { display: flex; justify-content: space-between; font-size: 0.86rem; padding: 3px 0; border-bottom: 1px solid #EEF1F7; }
+    .kpi-row:last-child { border-bottom: none; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .badge-close { background: #E3F5ED; color: var(--green); }
+    .badge-dist { background: #FBEAEA; color: var(--red); }
+    .stats-bar {
+      margin-top: 12px;
+      padding: 9px 12px;
+      background: #EEF2FA;
+      border-radius: 6px;
+      font-size: 0.86rem;
+      color: var(--navy);
+    }
+    .table-wrap { overflow-x: auto; max-height: 360px; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th { background: #F4F6FB; color: var(--navy); position: sticky; top: 0; cursor: pointer; }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover { background: #F0F4FC; }
+    tbody tr.active-row { background: #E4ECFB; font-weight: 600; }
+    .charts-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+    @media (min-width: 960px) { .charts-grid { grid-template-columns: repeat(3, 1fr); } }
+    .chart-box { background: #FAFBFD; border: 1px solid var(--border); border-radius: 8px; padding: 10px; height: 290px; }
+    .pair-meta { font-size: 0.88rem; color: var(--muted); margin-bottom: 10px; }
+    .api-list { font-family: Consolas, monospace; font-size: 0.82rem; background: #F4F6FB; padding: 10px 14px; border-radius: 6px; overflow-x: auto; }
+    #statusMsg { font-size: 0.84rem; color: var(--navy); font-weight: 600; margin-left: auto; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>ESG-Filtered Pairs Trading: A Cointegration Stability Study</h1>
+    <p>Do same-sector stock pairs with similar ESG risk scores exhibit more stable cointegration and superior risk-adjusted trading performance?</p>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>Pipeline Controls & ESG Universe</h2>
+      <div class="controls">
+        <div>
+          <label for="sectorSelect">Sector</label>
+          <select id="sectorSelect"><option value="All">All Sectors</option></select>
+        </div>
+        <div>
+          <label for="startDate">Start Date</label>
+          <input id="startDate" type="date" value="2018-01-01" />
+        </div>
+        <div>
+          <label for="endDate">End Date</label>
+          <input id="endDate" type="date" value="2025-12-31" />
+        </div>
+        <div>
+          <label for="windowInput">Rolling Window (days)</label>
+          <input id="windowInput" type="number" min="60" max="756" value="252" />
+        </div>
+        <div>
+          <label for="entryZInput">Entry |Z|</label>
+          <input id="entryZInput" type="number" step="0.1" min="0.5" max="5" value="2.0" />
+        </div>
+        <div>
+          <label for="exitZInput">Exit |Z|</label>
+          <input id="exitZInput" type="number" step="0.1" min="0" max="3" value="0.5" />
+        </div>
+        <div>
+          <label for="esgThreshInput">ESG Gap Cutoff (auto=median)</label>
+          <input id="esgThreshInput" type="number" step="0.5" placeholder="Auto median" />
+        </div>
+        <div>
+          <button id="runBtn" onclick="runComparison()">Run Pipeline</button>
+        </div>
+      </div>
+      <div class="upload-row">
+        <strong>Custom ESG CSV</strong> (<code>ticker,company,sector,esg_risk</code>):
+        <input id="csvFile" type="file" accept=".csv" style="width:auto;" />
+        <button class="secondary" onclick="uploadCsv()">Upload CSV</button>
+        <button class="secondary" onclick="resetCsv()">Reset Default</button>
+        <span id="statusMsg">Loading universe...</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>1. Group Comparison: ESG-Close vs ESG-Distant vs Price-Only Baseline</h2>
+      <div class="kpi-grid" id="groupCards"></div>
+      <div class="stats-bar" id="statsBar">Run comparison to compute Mann-Whitney U significance tests.</div>
+    </section>
+
+    <section class="card">
+      <h2>2. Intra-Sector Pairs (click any pair to inspect rolling cointegration & backtest)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Pair</th>
+              <th>Sector</th>
+              <th>ESG Scores</th>
+              <th>ESG Gap</th>
+              <th>Group</th>
+              <th>EG p-val</th>
+              <th>Johansen</th>
+              <th>Breakdown Rate</th>
+              <th>Sharpe</th>
+              <th>Max DD</th>
+              <th>Win Rate</th>
+            </tr>
+          </thead>
+          <tbody id="pairsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>3. Selected Pair Deep-Dive: <span id="selectedPairTitle">—</span></h2>
+      <div class="pair-meta" id="selectedPairMeta">Select a pair above.</div>
+      <div class="charts-grid">
+        <div class="chart-box"><canvas id="chartPval"></canvas></div>
+        <div class="chart-box"><canvas id="chartZscore"></canvas></div>
+        <div class="chart-box"><canvas id="chartEquity"></canvas></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>4. Flask REST API Endpoints</h2>
+      <div class="api-list">
+        GET /api/health &nbsp;|&nbsp;
+        GET /api/universe &nbsp;|&nbsp;
+        GET /api/compare?sector=All&amp;start=2018-01-01&amp;end=2025-12-31&amp;window=252&amp;entry_z=2.0&amp;exit_z=0.5 &nbsp;|&nbsp;
+        GET /api/pair?ticker_a=NEE&amp;ticker_b=DUK &nbsp;|&nbsp;
+        POST /api/upload-esg (multipart <code>file</code>)
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let charts = {};
+    let currentPairs = [];
+
+    const pct = v => v === null || v === undefined ? "—" : (v * 100).toFixed(1) + "%";
+    const num = (v, d = 2) => v === null || v === undefined ? "—" : Number(v).toFixed(d);
+
+    function setStatus(msg) {
+      document.getElementById("statusMsg").textContent = msg;
+    }
+
+    async function loadUniverse() {
+      const res = await fetch("/api/universe");
+      const data = await res.json();
+      const sel = document.getElementById("sectorSelect");
+      const prev = sel.value;
+      sel.innerHTML = '<option value="All">All Sectors</option>';
+      data.sectors.forEach(s => {
+        const opt = document.createElement("option");
+        opt.value = s;
+        opt.textContent = s;
+        sel.appendChild(opt);
+      });
+      if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+      setStatus(`${data.rows.length} tickers across ${data.sectors.length} sectors ready.`);
+    }
+
+    function renderGroupCards(groups, threshold) {
+      const defs = [
+        ["esg_close", `ESG-Close (gap <= ${threshold})`],
+        ["esg_distant", `ESG-Distant (gap > ${threshold})`],
+        ["price_only", "Price-Only (formation p < 0.05)"]
+      ];
+      document.getElementById("groupCards").innerHTML = defs.map(([key, title]) => {
+        const g = groups[key];
+        return `
+          <div class="kpi-box">
+            <h3><span>${title}</span><span>n=${g.count}</span></h3>
+            <div class="kpi-row"><span>Mean ESG Gap</span><strong>${num(g.mean_esg_gap)}</strong></div>
+            <div class="kpi-row"><span>Mean Breakdown Rate</span><strong>${pct(g.mean_breakdown_rate)}</strong></div>
+            <div class="kpi-row"><span>Mean Sharpe Ratio</span><strong>${num(g.mean_sharpe)}</strong></div>
+            <div class="kpi-row"><span>Mean Annual Return</span><strong>${pct(g.mean_annual_return)}</strong></div>
+            <div class="kpi-row"><span>Mean Max Drawdown</span><strong>${pct(g.mean_max_drawdown)}</strong></div>
+            <div class="kpi-row"><span>Mean Trade Win Rate</span><strong>${pct(g.mean_win_rate)}</strong></div>
+          </div>`;
+      }).join("");
+    }
+
+    function renderPairsTable(pairs) {
+      currentPairs = pairs;
+      const body = document.getElementById("pairsBody");
+      body.innerHTML = pairs.map((p, idx) => `
+        <tr onclick="selectPair('${p.ticker_a}', '${p.ticker_b}', ${idx})" id="row-${idx}">
+          <td><strong>${p.pair}</strong></td>
+          <td>${p.sector}</td>
+          <td>${p.esg_a} / ${p.esg_b}</td>
+          <td>${p.esg_gap}</td>
+          <td><span class="badge ${p.esg_group === 'ESG-Close' ? 'badge-close' : 'badge-dist'}">${p.esg_group}</span></td>
+          <td>${p.eg_pvalue.toFixed(4)}</td>
+          <td>${p.johansen_coint ? 'Yes' : 'No'}</td>
+          <td>${pct(p.breakdown_rate)}</td>
+          <td>${p.sharpe.toFixed(2)}</td>
+          <td>${pct(p.max_drawdown)}</td>
+          <td>${pct(p.win_rate)}</td>
+        </tr>`).join("");
+    }
+
+    async function runComparison() {
+      setStatus("Running rolling cointegration & backtest...");
+      const params = new URLSearchParams({
+        sector: document.getElementById("sectorSelect").value,
+        start: document.getElementById("startDate").value,
+        end: document.getElementById("endDate").value,
+        window: document.getElementById("windowInput").value,
+        entry_z: document.getElementById("entryZInput").value,
+        exit_z: document.getElementById("exitZInput").value,
+        esg_threshold: document.getElementById("esgThreshInput").value
+      });
+      const res = await fetch(`/api/compare?${params}`);
+      const data = await res.json();
+      if (!res.ok) { setStatus("Error: " + data.error); return; }
+
+      renderGroupCards(data.groups, data.params.esg_threshold);
+      renderPairsTable(data.pairs);
+
+      const mwuBr = data.stats_tests.breakdown_rate_mwu;
+      const mwuSh = data.stats_tests.sharpe_mwu;
+      document.getElementById("statsBar").innerHTML =
+        `<strong>Mann-Whitney U (ESG-Close vs ESG-Distant):</strong> ` +
+        `Breakdown Rate p = <b>${mwuBr.p_value ?? "N/A"}</b> | ` +
+        `Sharpe Ratio p = <b>${mwuSh.p_value ?? "N/A"}</b> | ` +
+        `Total pairs evaluated: <b>${data.pairs.length}</b> (cutoff = ${data.params.esg_threshold} ESG pts)`;
+
+      setStatus(`Evaluated ${data.pairs.length} pairs.`);
+      if (data.pairs.length > 0) {
+        await selectPair(data.pairs[0].ticker_a, data.pairs[0].ticker_b, 0);
+      }
+    }
+
+    function drawLineChart(canvasId, title, labels, datasets, yRef = null) {
+      if (charts[canvasId]) charts[canvasId].destroy();
+      const ctx = document.getElementById(canvasId).getContext("2d");
+      if (yRef !== null) {
+        yRef.forEach(([val, label, color]) => {
+          datasets.push({
+            label,
+            data: labels.map(() => val),
+            borderColor: color,
+            borderDash: [5, 5],
+            borderWidth: 1.3,
+            pointRadius: 0
+          });
+        });
+      }
+      charts[canvasId] = new Chart(ctx, {
+        type: "line",
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            title: { display: true, text: title, color: "#1E2761", font: { size: 12 } },
+            legend: { labels: { boxWidth: 10, font: { size: 10 } } }
+          },
+          scales: {
+            x: { ticks: { maxTicksLimit: 6, font: { size: 10 } } },
+            y: { ticks: { font: { size: 10 } } }
+          }
+        }
+      });
+    }
+
+    async function selectPair(ta, tb, idx) {
+      document.querySelectorAll("#pairsBody tr").forEach(tr => tr.classList.remove("active-row"));
+      const row = document.getElementById(`row-${idx}`);
+      if (row) row.classList.add("active-row");
+
+      const params = new URLSearchParams({
+        ticker_a: ta,
+        ticker_b: tb,
+        start: document.getElementById("startDate").value,
+        end: document.getElementById("endDate").value,
+        window: document.getElementById("windowInput").value,
+        entry_z: document.getElementById("entryZInput").value,
+        exit_z: document.getElementById("exitZInput").value
+      });
+      const res = await fetch(`/api/pair?${params}`);
+      const data = await res.json();
+      if (!res.ok) { setStatus("Error: " + data.error); return; }
+
+      const s = data.summary;
+      document.getElementById("selectedPairTitle").textContent = `${data.pair} (ESG Gap: ${data.esg_gap ?? "N/A"})`;
+      document.getElementById("selectedPairMeta").textContent =
+        `EG p-val=${s.eg_pvalue} | Johansen=${s.johansen_coint ? "Cointegrated" : "No"} | ` +
+        `Breakdown=${pct(s.breakdown_rate)} | Sharpe=${s.sharpe.toFixed(2)} | ` +
+        `Total Return=${pct(s.total_return)} | Max DD=${pct(s.max_drawdown)} | Trades=${s.num_trades}`;
+
+      drawLineChart(
+        "chartPval",
+        "Rolling Engle-Granger p-value (252d)",
+        data.rolling.dates,
+        [{ label: "EG p-value", data: data.rolling.pvalues, borderColor: "#1E2761", borderWidth: 1.8, pointRadius: 1.5 }],
+        [[0.05, "p = 0.05", "#B8333A"]]
+      );
+
+      const ez = parseFloat(document.getElementById("entryZInput").value);
+      drawLineChart(
+        "chartZscore",
+        "Causal Spread Z-Score",
+        data.series.dates,
+        [{ label: "Z-score", data: data.series.zscore, borderColor: "#2B3A82", borderWidth: 1.2, pointRadius: 0 }],
+        [[ez, "+Entry", "#C9A227"], [-ez, "-Entry", "#C9A227"], [0, "Mean", "#888"]]
+      );
+
+      drawLineChart(
+        "chartEquity",
+        "Cumulative Strategy Equity (1.0 = Start)",
+        data.series.dates,
+        [{ label: "Equity", data: data.series.equity, borderColor: "#1B7F5C", borderWidth: 1.8, pointRadius: 0 }]
+      );
+    }
+
+    async function uploadCsv() {
+      const file = document.getElementById("csvFile").files[0];
+      if (!file) { setStatus("Choose a CSV file first."); return; }
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch("/api/upload-esg", { method: "POST", body: form });
+      const data = await res.json();
+      if (!res.ok) { setStatus("Upload error: " + data.error); return; }
+      await loadUniverse();
+      await runComparison();
+    }
+
+    async function resetCsv() {
+      await fetch("/api/reset-esg", { method: "POST" });
+      await loadUniverse();
+      await runComparison();
+    }
+
+    (async () => {
+      await loadUniverse();
+      await runComparison();
+    })();
+  </script>
+</body>
+</html>

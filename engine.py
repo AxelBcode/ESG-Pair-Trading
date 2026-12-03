@@ -1,0 +1,448 @@
+"""Quantitative engine for ESG-filtered pairs trading and cointegration stability."""
+
+from __future__ import annotations
+
+import io
+import warnings
+from itertools import combinations
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+import yfinance as yf
+from scipy.stats import mannwhitneyu
+from statsmodels.tsa.stattools import coint
+from statsmodels.tsa.vector_ar.vecm import coint_johansen
+
+REQUIRED_COLUMNS = {"ticker", "company", "sector", "esg_risk"}
+
+
+def parse_esg_csv(source: str | Path | io.IOBase) -> pd.DataFrame:
+    """Read and validate an ESG universe CSV file, path, or stream."""
+    if isinstance(source, (str, Path)):
+        text_or_path: Any = Path(source)
+        if not text_or_path.exists() and "\n" in str(source):
+            text_or_path = io.StringIO(str(source))
+        df = pd.read_csv(text_or_path)
+    else:
+        df = pd.read_csv(source)
+
+    df.columns = [str(c).strip().lower() for c in df.columns]
+    missing = REQUIRED_COLUMNS - set(df.columns)
+    if missing:
+        raise ValueError(f"Missing required columns: {sorted(missing)}")
+
+    out = df[["ticker", "company", "sector", "esg_risk"]].copy()
+    out["ticker"] = out["ticker"].astype(str).str.strip().str.upper()
+    out["company"] = out["company"].astype(str).str.strip()
+    out["sector"] = out["sector"].astype(str).str.strip()
+    out["esg_risk"] = pd.to_numeric(out["esg_risk"], errors="coerce")
+    out = out.dropna(subset=["ticker", "sector", "esg_risk"])
+    out = out[(out["ticker"] != "") & (out["sector"] != "")]
+    out = out.drop_duplicates(subset=["ticker"]).reset_index(drop=True)
+    if out.empty:
+        raise ValueError("ESG dataset contains no valid rows.")
+    return out
+
+
+def load_universe(csv_path: str | Path = "data/esg_universe.csv") -> pd.DataFrame:
+    """Load the ESG stock universe from CSV."""
+    return parse_esg_csv(csv_path)
+
+
+def _extract_close_frame(raw: pd.DataFrame, tickers: list[str]) -> pd.DataFrame:
+    """Normalize yfinance output (single or multi-ticker) to a Date-indexed Close DataFrame."""
+    if raw.empty:
+        return pd.DataFrame()
+    if isinstance(raw.columns, pd.MultiIndex):
+        close = raw["Close"] if "Close" in raw.columns.get_level_values(0) else raw.xs("Close", axis=1, level=0)
+    elif "Close" in raw.columns and len(tickers) == 1:
+        close = raw[["Close"]].rename(columns={"Close": tickers[0]})
+    else:
+        close = raw
+    close.index = pd.to_datetime(close.index).tz_localize(None)
+    return close.sort_index()
+
+
+def load_prices(
+    tickers: list[str],
+    start: str = "2018-01-01",
+    end: str = "2025-12-31",
+    cache_path: str | Path = "data/prices_cache.csv",
+    allow_download: bool = True,
+) -> pd.DataFrame:
+    """Load adjusted close prices from local CSV cache, fetching missing tickers via yfinance."""
+    tickers = [t.strip().upper() for t in tickers if t.strip()]
+    cache_file = Path(cache_path)
+    df = pd.DataFrame()
+
+    if cache_file.exists():
+        df = pd.read_csv(cache_file, index_col=0, parse_dates=True)
+        df.columns = [str(c).strip().upper() for c in df.columns]
+        df = df.sort_index()
+
+    missing = [t for t in tickers if t not in df.columns]
+    if missing and allow_download:
+        try:
+            import truststore
+            truststore.inject_into_ssl()
+        except Exception:
+            pass
+        dl_start = min(start, "2017-01-01")
+        dl_end = max(end, "2025-12-31")
+        raw = yf.download(missing, start=dl_start, end=dl_end, auto_adjust=True, progress=False)
+        fetched = _extract_close_frame(raw, missing)
+        if not fetched.empty:
+            df = fetched if df.empty else df.combine_first(fetched)
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            df.to_csv(cache_file)
+
+    available = [t for t in tickers if t in df.columns]
+    if not available:
+        return pd.DataFrame()
+
+    sub = df.loc[(df.index >= pd.to_datetime(start)) & (df.index <= pd.to_datetime(end)), available].copy()
+    sub = sub.ffill(limit=5)
+    valid_cols = [c for c in sub.columns if sub[c].isna().mean() <= 0.20]
+    return sub[valid_cols].dropna(how="all")
+
+
+def _ols_params(y: np.ndarray, x: np.ndarray) -> tuple[float, float]:
+    """Fast OLS slope and intercept for y = alpha + beta * x."""
+    mx = x.mean()
+    my = y.mean()
+    dx = x - mx
+    denom = float(np.dot(dx, dx))
+    beta = float(np.dot(dx, y - my) / denom) if denom > 1e-12 else 1.0
+    alpha = float(my - beta * mx)
+    return alpha, beta
+
+
+def _safe_coint_pvalue(y: np.ndarray, x: np.ndarray) -> tuple[float, float]:
+    """Run Engle-Granger cointegration test with fallback on degenerate series."""
+    try:
+        stat, pval, _ = coint(y, x)
+        if np.isnan(stat) or np.isnan(pval):
+            return 0.0, 1.0
+        return float(stat), float(pval)
+    except Exception:
+        return 0.0, 1.0
+
+
+def analyze_pair(
+    prices_a: pd.Series,
+    prices_b: pd.Series,
+    window: int = 252,
+    step: int = 21,
+    z_window: int = 60,
+    entry_z: float = 2.0,
+    exit_z: float = 0.5,
+    cost_bps: float = 5.0,
+) -> dict[str, Any]:
+    """Run Engle-Granger, Johansen, rolling stability, and causal z-score backtest for a pair."""
+    aligned = pd.concat([prices_a.rename("a"), prices_b.rename("b")], axis=1).dropna()
+    aligned = aligned[(aligned["a"] > 0) & (aligned["b"] > 0)]
+    if len(aligned) < max(window + z_window + 5, 120):
+        raise ValueError(f"Insufficient overlapping observations ({len(aligned)}) for window={window}.")
+
+    dates = aligned.index
+    pa = aligned["a"].to_numpy(dtype=float)
+    pb = aligned["b"].to_numpy(dtype=float)
+    la = np.log(pa)
+    lb = np.log(pb)
+    n = len(aligned)
+
+    # Full-sample & formation-period cointegration diagnostics
+    eg_stat, eg_pvalue = _safe_coint_pvalue(la, lb)
+    _, form_eg_pvalue = _safe_coint_pvalue(la[:window], lb[:window])
+    alpha_full, beta_full = _ols_params(la, lb)
+
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            joh = coint_johansen(np.column_stack([la, lb]), det_order=0, k_ar_diff=1)
+        joh_trace = float(np.real(joh.lr1[0]))
+        joh_crit_95 = float(np.real(joh.cvt[0, 1]))
+        joh_coint = bool(joh_trace > joh_crit_95)
+    except Exception:
+        joh_trace, joh_crit_95, joh_coint = 0.0, 15.49, False
+
+    # Rolling cointegration p-values (causal: window ending at t)
+    roll_indices = list(range(window, n + 1, max(1, step)))
+    if roll_indices[-1] != n:
+        roll_indices.append(n)
+    rolling_dates = []
+    rolling_pvalues = []
+    for end_idx in roll_indices:
+        start_idx = end_idx - window
+        _, pval = _safe_coint_pvalue(la[start_idx:end_idx], lb[start_idx:end_idx])
+        rolling_dates.append(dates[end_idx - 1].strftime("%Y-%m-%d"))
+        rolling_pvalues.append(round(pval, 4))
+
+    p_arr = np.asarray(rolling_pvalues, dtype=float)
+    breakdown_rate = float(np.mean(p_arr >= 0.05))
+    coint_windows_pct = float(1.0 - breakdown_rate)
+
+    # Longest consecutive streak of cointegrated windows
+    max_streak, cur_streak = 0, 0
+    for pval in p_arr:
+        if pval < 0.05:
+            cur_streak += 1
+            max_streak = max(max_streak, cur_streak)
+        else:
+            cur_streak = 0
+
+    # Causal rolling OLS hedge ratio (strictly past [t-window : t], refreshed every `step` days)
+    # ponytail: monthly beta refresh; switch step=1 if daily OLS precision is required
+    alphas = np.full(n, np.nan)
+    betas = np.full(n, np.nan)
+    last_alpha, last_beta = _ols_params(la[:window], lb[:window])
+    for t in range(window, n):
+        if (t - window) % step == 0:
+            last_alpha, last_beta = _ols_params(la[t - window : t], lb[t - window : t])
+        alphas[t] = last_alpha
+        betas[t] = last_beta
+
+    spread = la - (alphas + betas * lb)
+    spread_s = pd.Series(spread, index=dates)
+    roll_mean = spread_s.rolling(z_window, min_periods=max(20, z_window // 2)).mean().shift(1)
+    roll_std = spread_s.rolling(z_window, min_periods=max(20, z_window // 2)).std().shift(1)
+    zscore = ((spread_s - roll_mean) / roll_std.replace(0.0, np.nan)).to_numpy(dtype=float)
+
+    ret_a = np.zeros(n)
+    ret_b = np.zeros(n)
+    ret_a[1:] = pa[1:] / pa[:-1] - 1.0
+    ret_b[1:] = pb[1:] / pb[:-1] - 1.0
+
+    positions = np.zeros(n)
+    strat_ret = np.zeros(n)
+    trade_returns = []
+    cur_pos = 0
+    trade_cum = 1.0
+    cost_rate = (cost_bps / 10000.0) * 2.0
+
+    for t in range(window, n):
+        # Realize return from yesterday's position before updating today's position
+        if cur_pos != 0 and not np.isnan(betas[t - 1]):
+            b_prev = betas[t - 1]
+            pair_r = cur_pos * (ret_a[t] - b_prev * ret_b[t]) / (1.0 + abs(b_prev))
+            strat_ret[t] += pair_r
+            trade_cum *= 1.0 + pair_r
+
+        z = zscore[t]
+        new_pos = cur_pos
+        if not np.isnan(z):
+            if cur_pos == 0:
+                if z > entry_z:
+                    new_pos = -1
+                elif z < -entry_z:
+                    new_pos = 1
+            elif abs(z) < exit_z:
+                new_pos = 0
+
+        if new_pos != cur_pos:
+            tc = abs(new_pos - cur_pos) * cost_rate
+            strat_ret[t] -= tc
+            if cur_pos != 0:
+                trade_returns.append(trade_cum * (1.0 - tc) - 1.0)
+                trade_cum = 1.0
+            else:
+                trade_cum = 1.0 - tc
+
+        cur_pos = new_pos
+        positions[t] = cur_pos
+
+    active_ret = strat_ret[window:]
+    equity = np.cumprod(1.0 + strat_ret)
+    active_eq = equity[window:] / equity[window - 1] if window > 0 else equity
+    running_peak = np.maximum.accumulate(active_eq)
+    drawdown = active_eq / running_peak - 1.0
+    max_drawdown = float(np.min(drawdown))
+
+    std_r = float(np.std(active_ret, ddof=1)) if len(active_ret) > 1 else 0.0
+    sharpe = float(np.sqrt(252.0) * np.mean(active_ret) / std_r) if std_r > 1e-12 else 0.0
+    total_return = float(active_eq[-1] - 1.0)
+    years = max(len(active_ret) / 252.0, 1e-6)
+    annual_return = float((1.0 + total_return) ** (1.0 / years) - 1.0) if total_return > -1.0 else -1.0
+    num_trades = len(trade_returns)
+    win_rate = float(np.mean([r > 0 for r in trade_returns])) if num_trades > 0 else 0.0
+
+    # Trim NaN prefix for frontend charts
+    valid_idx = np.where(~np.isnan(zscore))[0]
+    start_chart = int(valid_idx[0]) if len(valid_idx) > 0 else window
+
+    def _clean(arr: np.ndarray) -> list[float | None]:
+        return [None if np.isnan(v) else round(float(v), 4) for v in arr[start_chart:]]
+
+    return {
+        "summary": {
+            "observations": n,
+            "trading_days": int(n - window),
+            "alpha": round(alpha_full, 4),
+            "beta": round(beta_full, 4),
+            "eg_stat": round(eg_stat, 4),
+            "eg_pvalue": round(eg_pvalue, 4),
+            "formation_eg_pvalue": round(form_eg_pvalue, 4),
+            "johansen_trace": round(joh_trace, 4),
+            "johansen_crit_95": round(joh_crit_95, 4),
+            "johansen_coint": joh_coint,
+            "breakdown_rate": round(breakdown_rate, 4),
+            "cointegrated_windows_pct": round(coint_windows_pct, 4),
+            "max_unbroken_streak": int(max_streak),
+            "sharpe": round(sharpe, 4),
+            "annual_return": round(annual_return, 4),
+            "total_return": round(total_return, 4),
+            "max_drawdown": round(max_drawdown, 4),
+            "win_rate": round(win_rate, 4),
+            "num_trades": int(num_trades),
+        },
+        "rolling": {
+            "dates": rolling_dates,
+            "pvalues": rolling_pvalues,
+        },
+        "series": {
+            "dates": [d.strftime("%Y-%m-%d") for d in dates[start_chart:]],
+            "spread": _clean(spread),
+            "zscore": _clean(zscore),
+            "equity": [round(float(v), 4) for v in (equity[start_chart:] / equity[start_chart])],
+            "position": [int(v) for v in positions[start_chart:]],
+        },
+    }
+
+
+def _aggregate_group(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Compute summary statistics across a list of pair result dicts."""
+    if not rows:
+        return {
+            "count": 0,
+            "mean_esg_gap": None,
+            "mean_breakdown_rate": None,
+            "median_breakdown_rate": None,
+            "cointegrated_pct": None,
+            "mean_sharpe": None,
+            "median_sharpe": None,
+            "mean_annual_return": None,
+            "mean_max_drawdown": None,
+            "mean_win_rate": None,
+        }
+    br = [r["breakdown_rate"] for r in rows]
+    sh = [r["sharpe"] for r in rows]
+    return {
+        "count": len(rows),
+        "mean_esg_gap": round(float(np.mean([r["esg_gap"] for r in rows])), 2),
+        "mean_breakdown_rate": round(float(np.mean(br)), 4),
+        "median_breakdown_rate": round(float(np.median(br)), 4),
+        "cointegrated_pct": round(float(np.mean([r["eg_pvalue"] < 0.05 for r in rows])), 4),
+        "mean_sharpe": round(float(np.mean(sh)), 4),
+        "median_sharpe": round(float(np.median(sh)), 4),
+        "mean_annual_return": round(float(np.mean([r["annual_return"] for r in rows])), 4),
+        "mean_max_drawdown": round(float(np.mean([r["max_drawdown"] for r in rows])), 4),
+        "mean_win_rate": round(float(np.mean([r["win_rate"] for r in rows])), 4),
+    }
+
+
+def _mann_whitney(a_vals: list[float], b_vals: list[float]) -> dict[str, float | None]:
+    """Two-sided Mann-Whitney U test returning None gracefully if sample size < 2."""
+    if len(a_vals) < 2 or len(b_vals) < 2:
+        return {"u_stat": None, "p_value": None}
+    res = mannwhitneyu(a_vals, b_vals, alternative="two-sided")
+    return {"u_stat": round(float(res.statistic), 4), "p_value": round(float(res.pvalue), 4)}
+
+
+def compare_groups(
+    universe_df: pd.DataFrame,
+    prices_df: pd.DataFrame,
+    sector: str = "All",
+    start: str = "2018-01-01",
+    end: str = "2025-12-31",
+    window: int = 252,
+    entry_z: float = 2.0,
+    exit_z: float = 0.5,
+    esg_threshold: float | None = None,
+    step: int = 21,
+    z_window: int = 60,
+    cost_bps: float = 5.0,
+) -> dict[str, Any]:
+    """Compare ESG-Close, ESG-Distant, and Price-Only pairs across intra-sector combinations."""
+    sub_u = universe_df if sector == "All" else universe_df[universe_df["sector"] == sector]
+    sub_p = prices_df.loc[(prices_df.index >= pd.to_datetime(start)) & (prices_df.index <= pd.to_datetime(end))]
+
+    pair_rows: list[dict[str, Any]] = []
+    for sec, grp in sub_u.groupby("sector"):
+        records = grp[grp["ticker"].isin(sub_p.columns)].to_dict("records")
+        for row_a, row_b in combinations(records, 2):
+            ta, tb = row_a["ticker"], row_b["ticker"]
+            try:
+                res = analyze_pair(
+                    sub_p[ta],
+                    sub_p[tb],
+                    window=window,
+                    step=step,
+                    z_window=z_window,
+                    entry_z=entry_z,
+                    exit_z=exit_z,
+                    cost_bps=cost_bps,
+                )
+            except ValueError:
+                continue
+            s = res["summary"]
+            pair_rows.append(
+                {
+                    "pair": f"{ta}/{tb}",
+                    "ticker_a": ta,
+                    "ticker_b": tb,
+                    "company_a": row_a["company"],
+                    "company_b": row_b["company"],
+                    "sector": sec,
+                    "esg_a": round(float(row_a["esg_risk"]), 2),
+                    "esg_b": round(float(row_b["esg_risk"]), 2),
+                    "esg_gap": round(abs(float(row_a["esg_risk"]) - float(row_b["esg_risk"])), 2),
+                    **s,
+                }
+            )
+
+    if not pair_rows:
+        raise ValueError("No valid intra-sector pairs found for the selected filters.")
+
+    gaps = [r["esg_gap"] for r in pair_rows]
+    threshold = float(np.median(gaps)) if esg_threshold is None else float(esg_threshold)
+
+    for r in pair_rows:
+        r["esg_group"] = "ESG-Close" if r["esg_gap"] <= threshold else "ESG-Distant"
+
+    esg_close = [r for r in pair_rows if r["esg_group"] == "ESG-Close"]
+    esg_distant = [r for r in pair_rows if r["esg_group"] == "ESG-Distant"]
+    price_only = [r for r in pair_rows if r["formation_eg_pvalue"] < 0.05]
+
+    pair_rows.sort(key=lambda r: (r["breakdown_rate"], -r["sharpe"]))
+
+    return {
+        "params": {
+            "sector": sector,
+            "start": start,
+            "end": end,
+            "window": window,
+            "entry_z": entry_z,
+            "exit_z": exit_z,
+            "esg_threshold": round(threshold, 2),
+            "cost_bps": cost_bps,
+        },
+        "groups": {
+            "esg_close": _aggregate_group(esg_close),
+            "esg_distant": _aggregate_group(esg_distant),
+            "price_only": _aggregate_group(price_only),
+            "all_pairs": _aggregate_group(pair_rows),
+        },
+        "stats_tests": {
+            "breakdown_rate_mwu": _mann_whitney(
+                [r["breakdown_rate"] for r in esg_close],
+                [r["breakdown_rate"] for r in esg_distant],
+            ),
+            "sharpe_mwu": _mann_whitney(
+                [r["sharpe"] for r in esg_close],
+                [r["sharpe"] for r in esg_distant],
+            ),
+        },
+        "pairs": pair_rows,
+    }
