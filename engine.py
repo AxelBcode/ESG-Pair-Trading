@@ -296,6 +296,7 @@ def analyze_pair(
             "max_drawdown": round(max_drawdown, 4),
             "win_rate": round(win_rate, 4),
             "num_trades": int(num_trades),
+            "verdict": "Rentable" if (sharpe >= 0.30 and total_return > 0) else ("Marginal" if total_return > 0 else "Non rentable"),
         },
         "rolling": {
             "dates": rolling_dates,
@@ -323,22 +324,28 @@ def _aggregate_group(rows: list[dict[str, Any]]) -> dict[str, Any]:
             "mean_sharpe": None,
             "median_sharpe": None,
             "mean_annual_return": None,
+            "mean_total_return": None,
             "mean_max_drawdown": None,
             "mean_win_rate": None,
+            "verdict": None,
         }
     br = [r["breakdown_rate"] for r in rows]
     sh = [r["sharpe"] for r in rows]
+    mean_sh = float(np.mean(sh))
+    mean_tr = float(np.mean([r["total_return"] for r in rows]))
     return {
         "count": len(rows),
         "mean_esg_gap": round(float(np.mean([r["esg_gap"] for r in rows])), 2),
         "mean_breakdown_rate": round(float(np.mean(br)), 4),
         "median_breakdown_rate": round(float(np.median(br)), 4),
         "cointegrated_pct": round(float(np.mean([r["eg_pvalue"] < 0.05 for r in rows])), 4),
-        "mean_sharpe": round(float(np.mean(sh)), 4),
+        "mean_sharpe": round(mean_sh, 4),
         "median_sharpe": round(float(np.median(sh)), 4),
         "mean_annual_return": round(float(np.mean([r["annual_return"] for r in rows])), 4),
+        "mean_total_return": round(mean_tr, 4),
         "mean_max_drawdown": round(float(np.mean([r["max_drawdown"] for r in rows])), 4),
         "mean_win_rate": round(float(np.mean([r["win_rate"] for r in rows])), 4),
+        "verdict": "Rentable" if (mean_sh > 0 and mean_tr > 0) else "Non rentable",
     }
 
 

@@ -111,6 +111,7 @@
     }
     .badge-close { background: #E3F5ED; color: var(--green); }
     .badge-dist { background: #FBEAEA; color: var(--red); }
+    .badge-marg { background: #FEF6E0; color: #9A6B00; }
     .stats-bar {
       margin-top: 12px;
       padding: 9px 12px;
@@ -205,9 +206,11 @@
               <th>EG p-val</th>
               <th>Johansen</th>
               <th>Breakdown Rate</th>
+              <th>Total Return</th>
               <th>Sharpe</th>
               <th>Max DD</th>
               <th>Win Rate</th>
+              <th>Verdict</th>
             </tr>
           </thead>
           <tbody id="pairsBody"></tbody>
@@ -272,17 +275,24 @@
       ];
       document.getElementById("groupCards").innerHTML = defs.map(([key, title]) => {
         const g = groups[key];
+        const vBadge = g.verdict ? `<span class="badge ${g.verdict === 'Rentable' ? 'badge-close' : 'badge-dist'}">${g.verdict}</span>` : "—";
         return `
           <div class="kpi-box">
             <h3><span>${title}</span><span>n=${g.count}</span></h3>
             <div class="kpi-row"><span>Mean ESG Gap</span><strong>${num(g.mean_esg_gap)}</strong></div>
             <div class="kpi-row"><span>Mean Breakdown Rate</span><strong>${pct(g.mean_breakdown_rate)}</strong></div>
+            <div class="kpi-row"><span>Mean Total Return</span><strong>${pct(g.mean_total_return)}</strong></div>
             <div class="kpi-row"><span>Mean Sharpe Ratio</span><strong>${num(g.mean_sharpe)}</strong></div>
-            <div class="kpi-row"><span>Mean Annual Return</span><strong>${pct(g.mean_annual_return)}</strong></div>
             <div class="kpi-row"><span>Mean Max Drawdown</span><strong>${pct(g.mean_max_drawdown)}</strong></div>
             <div class="kpi-row"><span>Mean Trade Win Rate</span><strong>${pct(g.mean_win_rate)}</strong></div>
+            <div class="kpi-row"><span>Verdict</span><strong>${vBadge}</strong></div>
           </div>`;
       }).join("");
+    }
+
+    function verdictBadge(v) {
+      const cls = v === "Rentable" ? "badge-close" : (v === "Marginal" ? "badge-marg" : "badge-dist");
+      return `<span class="badge ${cls}">${v}</span>`;
     }
 
     function renderPairsTable(pairs) {
@@ -298,9 +308,11 @@
           <td>${p.eg_pvalue.toFixed(4)}</td>
           <td>${p.johansen_coint ? 'Yes' : 'No'}</td>
           <td>${pct(p.breakdown_rate)}</td>
+          <td>${pct(p.total_return)}</td>
           <td>${p.sharpe.toFixed(2)}</td>
           <td>${pct(p.max_drawdown)}</td>
           <td>${pct(p.win_rate)}</td>
+          <td>${verdictBadge(p.verdict)}</td>
         </tr>`).join("");
     }
 
@@ -392,7 +404,7 @@
       document.getElementById("selectedPairMeta").textContent =
         `EG p-val=${s.eg_pvalue} | Johansen=${s.johansen_coint ? "Cointegrated" : "No"} | ` +
         `Breakdown=${pct(s.breakdown_rate)} | Sharpe=${s.sharpe.toFixed(2)} | ` +
-        `Total Return=${pct(s.total_return)} | Max DD=${pct(s.max_drawdown)} | Trades=${s.num_trades}`;
+        `Total Return=${pct(s.total_return)} | Max DD=${pct(s.max_drawdown)} | Trades=${s.num_trades} | Verdict=${s.verdict}`;
 
       drawLineChart(
         "chartPval",
