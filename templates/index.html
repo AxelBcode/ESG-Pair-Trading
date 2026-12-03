@@ -155,7 +155,7 @@
         </div>
         <div>
           <label for="endDate">End Date</label>
-          <input id="endDate" type="date" value="2025-12-31" />
+          <input id="endDate" type="date" value="" />
         </div>
         <div>
           <label for="windowInput">Rolling Window (days)</label>
@@ -264,6 +264,8 @@
         sel.appendChild(opt);
       });
       if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+      const endEl = document.getElementById("endDate");
+      if (!endEl.value) endEl.value = data.default_end;
       setStatus(`${data.rows.length} tickers across ${data.sectors.length} sectors ready.`);
     }
 

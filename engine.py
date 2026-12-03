@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import io
 import warnings
 from itertools import combinations
@@ -10,7 +11,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-import yfinance as yf
+import requests
 from scipy.stats import mannwhitneyu
 from statsmodels.tsa.stattools import coint
 from statsmodels.tsa.vector_ar.vecm import coint_johansen
@@ -51,28 +52,39 @@ def load_universe(csv_path: str | Path = "data/esg_universe.csv") -> pd.DataFram
     return parse_esg_csv(csv_path)
 
 
-def _extract_close_frame(raw: pd.DataFrame, tickers: list[str]) -> pd.DataFrame:
-    """Normalize yfinance output (single or multi-ticker) to a Date-indexed Close DataFrame."""
-    if raw.empty:
-        return pd.DataFrame()
-    if isinstance(raw.columns, pd.MultiIndex):
-        close = raw["Close"] if "Close" in raw.columns.get_level_values(0) else raw.xs("Close", axis=1, level=0)
-    elif "Close" in raw.columns and len(tickers) == 1:
-        close = raw[["Close"]].rename(columns={"Close": tickers[0]})
-    else:
-        close = raw
-    close.index = pd.to_datetime(close.index).tz_localize(None)
-    return close.sort_index()
+def _fetch_yahoo_chart(tickers: list[str], start: str, end: str) -> pd.DataFrame:
+    """Fetch daily adjusted close prices via Yahoo Finance v8 chart API."""
+    try:
+        import truststore
+        truststore.inject_into_ssl()
+    except Exception:
+        pass
+    p1 = int(pd.to_datetime(start).timestamp())
+    p2 = int(pd.to_datetime(end).timestamp()) + 86400
+    series = {}
+    headers = {"User-Agent": "Mozilla/5.0"}
+    for t in tickers:
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{t}?period1={p1}&period2={p2}&interval=1d&events=div%2Csplits"
+        r = requests.get(url, headers=headers, timeout=15)
+        r.raise_for_status()
+        res = r.json()["chart"]["result"][0]
+        ts = res["timestamp"]
+        adj = res["indicators"].get("adjclose", [{}])[0].get("adjclose") or res["indicators"]["quote"][0]["close"]
+        dates = pd.to_datetime(ts, unit="s").tz_localize("UTC").tz_convert("America/New_York").strftime("%Y-%m-%d")
+        s = pd.Series(adj, index=pd.to_datetime(dates), name=t)
+        series[t] = s[~s.index.duplicated(keep="last")]
+    return pd.DataFrame(series).sort_index()
 
 
 def load_prices(
     tickers: list[str],
     start: str = "2018-01-01",
-    end: str = "2025-12-31",
+    end: str | None = None,
     cache_path: str | Path = "data/prices_cache.csv",
     allow_download: bool = True,
 ) -> pd.DataFrame:
-    """Load adjusted close prices from local CSV cache, fetching missing tickers via yfinance."""
+    """Load adjusted close prices from local CSV cache, refreshing missing or stale tickers."""
+    end = end or dt.date.today().strftime("%Y-%m-%d")
     tickers = [t.strip().upper() for t in tickers if t.strip()]
     cache_file = Path(cache_path)
     df = pd.DataFrame()
@@ -83,19 +95,17 @@ def load_prices(
         df = df.sort_index()
 
     missing = [t for t in tickers if t not in df.columns]
-    if missing and allow_download:
-        try:
-            import truststore
-            truststore.inject_into_ssl()
-        except Exception:
-            pass
+    target_end = min(pd.to_datetime(end), pd.Timestamp(dt.date.today()))
+    stale = df.empty or (df.index.max() < target_end - pd.Timedelta(days=4))
+    to_fetch = list(dict.fromkeys(tickers if stale else missing))
+
+    if to_fetch and allow_download:
         dl_start = min(start, "2017-01-01")
-        dl_end = max(end, "2025-12-31")
-        raw = yf.download(missing, start=dl_start, end=dl_end, auto_adjust=True, progress=False)
-        fetched = _extract_close_frame(raw, missing)
+        fetched = _fetch_yahoo_chart(to_fetch, dl_start, end)
         if not fetched.empty:
-            df = fetched if df.empty else df.combine_first(fetched)
+            df = fetched if df.empty else fetched.combine_first(df)
             cache_file.parent.mkdir(parents=True, exist_ok=True)
+            df.index.name = "Date"
             df.to_csv(cache_file)
 
     available = [t for t in tickers if t in df.columns]
@@ -362,7 +372,7 @@ def compare_groups(
     prices_df: pd.DataFrame,
     sector: str = "All",
     start: str = "2018-01-01",
-    end: str = "2025-12-31",
+    end: str | None = None,
     window: int = 252,
     entry_z: float = 2.0,
     exit_z: float = 0.5,
@@ -372,6 +382,7 @@ def compare_groups(
     cost_bps: float = 5.0,
 ) -> dict[str, Any]:
     """Compare ESG-Close, ESG-Distant, and Price-Only pairs across intra-sector combinations."""
+    end = end or dt.date.today().strftime("%Y-%m-%d")
     sub_u = universe_df if sector == "All" else universe_df[universe_df["sector"] == sector]
     sub_p = prices_df.loc[(prices_df.index >= pd.to_datetime(start)) & (prices_df.index <= pd.to_datetime(end))]
 

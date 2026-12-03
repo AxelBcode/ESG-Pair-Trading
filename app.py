@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import io
 from pathlib import Path
 
@@ -17,10 +18,14 @@ app = Flask(__name__, template_folder=str(APP_DIR / "templates"))
 STATE = {"universe": load_universe(UNIVERSE_PATH)}
 
 
+def _today() -> str:
+    return dt.date.today().strftime("%Y-%m-%d")
+
+
 def _get_prices(start: str, end: str, tickers: list[str] | None = None):
     u = STATE["universe"]
     req_tickers = tickers or u["ticker"].tolist()
-    return load_prices(req_tickers, start="2017-01-01", end=max(end, "2025-12-31"), cache_path=CACHE_PATH)
+    return load_prices(req_tickers, start="2017-01-01", end=max(end, _today()), cache_path=CACHE_PATH)
 
 
 @app.route("/")
@@ -48,7 +53,7 @@ def universe():
             "rows": u.to_dict("records"),
             "sectors": sorted(u["sector"].unique().tolist()),
             "default_start": "2018-01-01",
-            "default_end": "2025-12-31",
+            "default_end": _today(),
         }
     )
 
@@ -91,7 +96,7 @@ def api_compare():
     try:
         sector = request.args.get("sector", "All")
         start = request.args.get("start", "2018-01-01")
-        end = request.args.get("end", "2025-12-31")
+        end = request.args.get("end") or _today()
         window = max(60, min(756, int(request.args.get("window", 252))))
         entry_z = max(0.5, min(5.0, float(request.args.get("entry_z", 2.0))))
         exit_z = max(0.0, min(entry_z - 0.1, float(request.args.get("exit_z", 0.5))))
@@ -127,7 +132,7 @@ def api_pair():
 
     try:
         start = request.args.get("start", "2018-01-01")
-        end = request.args.get("end", "2025-12-31")
+        end = request.args.get("end") or _today()
         window = max(60, min(756, int(request.args.get("window", 252))))
         entry_z = max(0.5, min(5.0, float(request.args.get("entry_z", 2.0))))
         exit_z = max(0.0, min(entry_z - 0.1, float(request.args.get("exit_z", 0.5))))
