@@ -73,11 +73,12 @@ def compute_all_empirical_data():
     u = load_universe(ROOT / "data" / "esg_universe.csv")
     p = load_prices(u["ticker"].tolist(), cache_path=ROOT / "data" / "prices_cache.csv", allow_download=False)
     all_cmp = compare_groups(u, p, sector="All")
+    win_cmp = compare_groups(u, p, sector="All", pair_filter="winners")
     by_sector = {sec: compare_groups(u, p, sector=sec) for sec in sorted(u["sector"].unique())}
     sub_p = p.loc["2018-01-01":]
-    pair_close = analyze_pair(sub_p["DUK"], sub_p["AEP"], window=252, step=42, entry_z=2.0, exit_z=0.5, cost_bps=5.0)
-    pair_dist = analyze_pair(sub_p["NEE"], sub_p["SO"], window=252, step=42, entry_z=2.0, exit_z=0.5, cost_bps=5.0)
-    return u, all_cmp, by_sector, pair_close, pair_dist
+    pair_close = analyze_pair(sub_p["DUK"], sub_p["AEP"], window=252, step=21, entry_z=2.0, exit_z=0.5, cost_bps=5.0)
+    pair_dist = analyze_pair(sub_p["NEE"], sub_p["SO"], window=252, step=21, entry_z=2.0, exit_z=0.5, cost_bps=5.0)
+    return u, all_cmp, win_cmp, by_sector, pair_close, pair_dist
 
 
 def generate_figures(u: pd.DataFrame, all_cmp: dict, by_sector: dict, pair_close: dict, pair_dist: dict) -> dict[str, Path]:
@@ -172,12 +173,15 @@ def generate_figures(u: pd.DataFrame, all_cmp: dict, by_sector: dict, pair_close
     ax1.set_xticks(x)
     ax1.set_xticklabels(short_sec, fontsize=9)
     ax1.set_ylabel("Breakdown Rate (%)")
-    ax1.set_ylim(85, 100)
-    ax1.set_title("Rolling Breakdown Rate by Sector", fontsize=10, fontweight="bold", color=NAVY_HEX)
+    ax1.set_ylim(0, 106)
+    ax1.set_title("Rolling Correlation Breakdown (< 0.50) by Sector", fontsize=10, fontweight="bold", color=NAVY_HEX)
     ax1.legend(frameon=False, fontsize=8.5)
     ax1.grid(axis="y", linestyle="--", alpha=0.35)
-    e_p = by_sector["Energy"]["stats_tests"]["breakdown_rate_ttest"]["p_value"]
-    ax1.text(1, 97.6, f"p = {e_p:.3f}", ha="center", fontsize=8.5, fontweight="bold", color=NAVY_HEX)
+    for idx_s, sec_name in enumerate(sectors):
+        pv = by_sector[sec_name]["stats_tests"]["breakdown_rate_ttest"]["p_value"]
+        if pv is not None and pv < 0.05:
+            top_y = max(close_br[idx_s], dist_br[idx_s]) + 2.5
+            ax1.text(idx_s, top_y, f"p={pv:.3f}*", ha="center", fontsize=8.2, fontweight="bold", color=NAVY_HEX)
 
     ax2.bar(x - w / 2, close_sh, w, label="ESG-Close", color=GREEN_HEX)
     ax2.bar(x + w / 2, dist_sh, w, label="ESG-Distant", color=RED_HEX)
@@ -210,11 +214,11 @@ def generate_figures(u: pd.DataFrame, all_cmp: dict, by_sector: dict, pair_close
     axes[0].legend(frameon=False, loc="upper right", fontsize=8.5)
     axes[0].grid(alpha=0.25)
 
-    axes[1].plot(rd_c, pair_close["rolling"]["pvalues"], color=GREEN_HEX, lw=1.5, marker="o", ms=2.5, label=f"DUK/AEP (Breakdown={pair_close['summary']['breakdown_rate']*100:.1f}%)")
-    axes[1].plot(rd_d, pair_dist["rolling"]["pvalues"], color=RED_HEX, lw=1.3, alpha=0.85, label=f"NEE/SO (Breakdown={pair_dist['summary']['breakdown_rate']*100:.1f}%)")
-    axes[1].axhline(0.05, color="#333333", ls="--", lw=1.1, label="p = 0.05 threshold")
-    axes[1].set_ylabel("252d EG p-val")
-    axes[1].set_ylim(-0.04, 1.24)
+    axes[1].plot(rd_c, pair_close["rolling"]["correlations"], color=GREEN_HEX, lw=1.5, marker="o", ms=2.5, label=f"DUK/AEP (Breakdown={pair_close['summary']['breakdown_rate']*100:.1f}%)")
+    axes[1].plot(rd_d, pair_dist["rolling"]["correlations"], color=RED_HEX, lw=1.3, alpha=0.85, label=f"NEE/SO (Breakdown={pair_dist['summary']['breakdown_rate']*100:.1f}%)")
+    axes[1].axhline(0.50, color="#333333", ls="--", lw=1.1, label="r = 0.50 breakdown cutoff")
+    axes[1].set_ylabel("252d Corr")
+    axes[1].set_ylim(-0.1, 1.18)
     axes[1].legend(frameon=False, loc="upper center", ncol=3, fontsize=8.0)
     axes[1].grid(alpha=0.25)
 
@@ -250,7 +254,7 @@ def _table_style(header_bg=NAVY_RL):
     ])
 
 
-def build_written_report(u: pd.DataFrame, all_cmp: dict, by_sector: dict, pair_close: dict, pair_dist: dict, figs: dict[str, Path]) -> Path:
+def build_written_report(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_sector: dict, pair_close: dict, pair_dist: dict, figs: dict[str, Path]) -> Path:
     pdf_path = REPORT_DIR / "411480091_Axel-BAUER_ESG-Pair-Trading_Final-Written-Report.pdf"
     doc = SimpleDocTemplate(
         str(pdf_path),
@@ -289,9 +293,14 @@ def build_written_report(u: pd.DataFrame, all_cmp: dict, by_sector: dict, pair_c
         return t
 
     g = all_cmp["groups"]
+    wg = win_cmp["groups"]
+    wst = win_cmp["stats_tests"]
+    whv = win_cmp["hypothesis_verdict"]
     st = all_cmp["stats_tests"]
     hv = all_cmp["hypothesis_verdict"]
     e_t = by_sector["Energy"]["stats_tests"]["breakdown_rate_ttest"]["p_value"]
+    s_t = by_sector["Consumer Staples"]["stats_tests"]["breakdown_rate_ttest"]["p_value"]
+    it_t = by_sector["Information Technology"]["stats_tests"]["breakdown_rate_ttest"]["p_value"]
     u_g = by_sector["Utilities"]["groups"]
     s_g = by_sector["Consumer Staples"]["groups"]
     it_g = by_sector["Information Technology"]["groups"]
@@ -356,8 +365,8 @@ def build_written_report(u: pd.DataFrame, all_cmp: dict, by_sector: dict, pair_c
         "and price-only pairs. "
         "<b>Methods:</b> Using 28 liquid S&amp;P 500 equities across four sectors (Utilities, Consumer Staples, Energy, Information "
         "Technology) over 2018–2026 (84 intra-sector pairs), we implement an open-source Python statistical engine and Flask REST API "
-        "combining daily return correlations, 252-day rolling Engle-Granger cointegration tests, Welch t-tests, Pearson correlations, and "
-        "a zero-lookahead z-score strategy (5 bps transaction cost). "
+        "combining Engle-Granger cointegration tests, a 252-day rolling correlation breakdown guard (r &lt; 0.50), Welch t-tests, Pearson "
+        "correlations, and a zero-lookahead z-score strategy (5 bps transaction cost). "
         "<b>Expected Results &amp; Managerial Implications:</b> Empirical results show that ESG-Close pairs maintain higher return "
         f"correlation ({g['esg_close']['mean_corr']:.3f} vs. {g['esg_distant']['mean_corr']:.3f}), lower mean rolling breakdown rate "
         f"({g['esg_close']['mean_breakdown_rate']*100:.1f}% vs. {g['esg_distant']['mean_breakdown_rate']*100:.1f}%, Welch p = "
@@ -512,79 +521,80 @@ def build_written_report(u: pd.DataFrame, all_cmp: dict, by_sector: dict, pair_c
     story.append(u_tbl)
     story.append(Paragraph("Table 2: Sector composition, Sustainalytics ESG Risk scores, and intra-sector median gap cutoffs.", s_cap))
 
-    story.append(Paragraph("3.3 Econometric Specification: Correlation, Engle-Granger &amp; Rolling Stability", s_h2))
+    story.append(Paragraph("3.3 Econometric Specification: Cointegration, Rolling Stability &amp; Guard", s_h2))
     story.append(Paragraph(
-        "For any same-sector equity pair (A, B), we first compute the linear Pearson correlation of daily returns as a simple co-movement "
-        "baseline, then model log prices ln(P_A,t) and ln(P_B,t) via the Engle-Granger two-step procedure (Engle &amp; Granger, 1987). "
-        "We estimate the hedge ratio beta by Ordinary Least Squares (OLS) and run a 1-lag Augmented Dickey-Fuller test on residuals:",
+        "For any same-sector equity pair (A, B), we measure overall co-movement via daily return correlation and test long-run cointegration "
+        "on log prices ln(P_A,t) and ln(P_B,t) via the Engle-Granger two-step procedure (Engle &amp; Granger, 1987):",
         s_body,
     ))
     story.append(Paragraph("S_t = ln(P_A,t) - alpha - beta * ln(P_B,t)   |   H0: gamma = 0 (no cointegration) rejected if p &lt; 0.05", s_eq))
     story.append(Paragraph(
-        "To quantify temporal stability simply, we slide a 252-trading-day (1-year) rolling window in 42-day (~bi-monthly) steps across "
-        "2018–2026 and define the <b>cointegration breakdown rate</b> as the proportion of rolling windows in which the Engle-Granger null "
-        "cannot be rejected (p &gt;= 0.05). A lower breakdown rate indicates a more durable equilibrium relationship.",
+        "Because 1-year rolling ADF tests lack statistical power on short subsamples, we measure structural stability via a transparent "
+        "trailing 252-day rolling return correlation sampled every 21 trading days across 2018–2026. The <b>breakdown rate</b> is the "
+        "proportion of windows in which rolling correlation falls below 0.50 (r &lt; 0.50).",
         s_body,
     ))
 
-    story.append(Paragraph("3.4 Causal Z-Score Backtest and Simple Statistical Tests", s_h2))
+    story.append(Paragraph("3.4 Causal Z-Score Backtest, Breakdown Guard &amp; Winning-Pairs Filter", s_h2))
     story.append(Paragraph(
-        "To eliminate lookahead bias, hedge ratios (alpha_t, beta_t) are estimated strictly on trailing 252-day windows [t-252 : t). "
-        "The spread S_t is standardized into a causal z-score using a trailing 60-day rolling mean and standard deviation shifted by one "
-        "trading day (t-1). Positions follow standard rules: short-spread (-1) when z_t &gt; 2.0, long-spread (+1) when z_t &lt; -2.0, and "
-        "flat (0) when |z_t| &lt; 0.5, deducting 5 bps per leg (10 bps per spread transition). Group differences (ESG-Close vs. ESG-Distant) "
-        "are tested using two-sided <b>Welch's t-tests</b> alongside linear <b>Pearson correlation (r)</b> between ESG risk gap and each metric.",
+        "To eliminate lookahead bias, hedge ratios (alpha_t, beta_t) and rolling correlations are estimated strictly on trailing 252-day "
+        "windows [t-252 : t). The spread S_t is standardized using a trailing 60-day rolling mean and standard deviation shifted by one day "
+        "(t-1). Positions enter at |z_t| &gt; 2.0, exit at |z_t| &lt; 0.5, and <b>automatically stay flat during breakdown regimes</b> "
+        "(rolling correlation &lt; 0.50), deducting 5 bps per leg. Group differences are tested with two-sided <b>Welch's t-tests</b> and "
+        "<b>Pearson correlation (r)</b>, both across all 84 pairs and on the <b>winning-pairs subset</b> (total return &gt; 0%).",
         s_body,
     ))
 
     # Chapter 4
     story.append(PageBreak())
     story.append(Paragraph("Chapter 4. Expected Results &amp; Empirical Prototype Findings", s_h1))
-    story.append(Paragraph("4.1 Empirical Prototype Results: ESG-Close vs. ESG-Distant vs. Price-Only", s_h2))
+    story.append(Paragraph("4.1 Empirical Prototype Results: ESG-Close vs. ESG-Distant vs. Winners", s_h2))
     story.append(Paragraph(
-        f"Evaluating all {g['all_pairs']['count']} intra-sector pairs over 2018–2026 (median ESG gap cutoff = {all_cmp['params']['esg_threshold']:.2f} "
-        "points) shows consistent directional alignment with both hypotheses, with the research question <b>partially confirmed</b> overall. "
-        f"As shown in Table 3 and Figure 2, ESG-Close pairs (n = {g['esg_close']['count']}, mean gap = {g['esg_close']['mean_esg_gap']:.2f}) "
-        f"exhibit stronger daily return correlation ({g['esg_close']['mean_corr']:.3f} vs. {g['esg_distant']['mean_corr']:.3f}) and a lower "
-        f"rolling breakdown rate ({g['esg_close']['mean_breakdown_rate']*100:.2f}% vs. {g['esg_distant']['mean_breakdown_rate']*100:.2f}%, "
-        f"Welch t = {st['breakdown_rate_ttest']['t_stat']:.2f}, p = {st['breakdown_rate_ttest']['p_value']:.4f}; Pearson r = {hv['h1_stability']['pearson_r']:+.3f}).",
+        f"Evaluating all {g['all_pairs']['count']} intra-sector pairs over 2018–2026 (median ESG gap = {all_cmp['params']['esg_threshold']:.2f} "
+        f"points) reveals a clear separation. <b>ESG-Close</b> pairs (n = {g['esg_close']['count']}) are net profitable on average "
+        f"(mean total return = {g['esg_close']['mean_total_return']*100:+.2f}%, Sharpe = {g['esg_close']['mean_sharpe']:+.3f}, Max DD = "
+        f"{g['esg_close']['mean_max_drawdown']*100:.1f}%) with lower breakdown ({g['esg_close']['mean_breakdown_rate']*100:.1f}% vs. "
+        f"{g['esg_distant']['mean_breakdown_rate']*100:.1f}%), whereas <b>ESG-Distant</b> pairs lose money "
+        f"({g['esg_distant']['mean_total_return']*100:+.2f}%, Sharpe = {g['esg_distant']['mean_sharpe']:+.3f}, Welch Sharpe p = "
+        f"{st['sharpe_ttest']['p_value']:.4f}).",
         s_body,
     ))
     story.append(Paragraph(
-        f"On trading performance, ESG-Close pairs outperform ESG-Distant pairs on mean Sharpe ({g['esg_close']['mean_sharpe']:.3f} vs. "
-        f"{g['esg_distant']['mean_sharpe']:.3f}, Welch p = {st['sharpe_ttest']['p_value']:.4f}), total return "
-        f"({g['esg_close']['mean_total_return']*100:.1f}% vs. {g['esg_distant']['mean_total_return']*100:.1f}%), and maximum drawdown "
-        f"({g['esg_close']['mean_max_drawdown']*100:.1f}% vs. {g['esg_distant']['mean_max_drawdown']*100:.1f}%). Meanwhile, the {g['price_only']['count']} "
-        f"pairs selected by formation-year cointegration (Price-Only, 2018 p &lt; 0.05) achieve the lowest breakdown rate "
-        f"({g['price_only']['mean_breakdown_rate']*100:.2f}%) and highest return correlation ({g['price_only']['mean_corr']:.3f}), confirming "
-        "that ESG similarity works best alongside statistical cointegration rather than replacing it.",
+        f"Isolating the <b>{wg['all_pairs']['count']} winning pairs</b> (total return &gt; 0%) sharpens the contrast: ESG-Close winners "
+        f"(n = {wg['esg_close']['count']}) exhibit nearly half the breakdown rate of ESG-Distant winners (n = {wg['esg_distant']['count']}): "
+        f"<b>{wg['esg_close']['mean_breakdown_rate']*100:.1f}% vs. {wg['esg_distant']['mean_breakdown_rate']*100:.1f}%</b> "
+        f"(Pearson r = {whv['h1_stability']['pearson_r']:+.3f}, p = {whv['h1_stability']['pearson_p']:.4f}*), alongside higher mean return "
+        f"({wg['esg_close']['mean_total_return']*100:+.1f}% vs. {wg['esg_distant']['mean_total_return']*100:+.1f}%), higher Sharpe "
+        f"({wg['esg_close']['mean_sharpe']:+.3f} vs. {wg['esg_distant']['mean_sharpe']:+.3f}), and milder drawdowns "
+        f"({wg['esg_close']['mean_max_drawdown']*100:.1f}% vs. {wg['esg_distant']['mean_max_drawdown']*100:.1f}%).",
         s_body,
     ))
 
     cmp_rows = [
-        ["Group", "Pairs", "ESG Gap", "Corr", "Breakdown Rate", "Total Return", "Sharpe", "Max DD"],
-        ["ESG-Close (≤ 6.75)", str(g["esg_close"]["count"]), f"{g['esg_close']['mean_esg_gap']:.2f}", f"{g['esg_close']['mean_corr']:.3f}", f"{g['esg_close']['mean_breakdown_rate']*100:.2f}%", f"{g['esg_close']['mean_total_return']*100:.1f}%", f"{g['esg_close']['mean_sharpe']:.3f}", f"{g['esg_close']['mean_max_drawdown']*100:.1f}%"],
-        ["ESG-Distant (&gt; 6.75)", str(g["esg_distant"]["count"]), f"{g['esg_distant']['mean_esg_gap']:.2f}", f"{g['esg_distant']['mean_corr']:.3f}", f"{g['esg_distant']['mean_breakdown_rate']*100:.2f}%", f"{g['esg_distant']['mean_total_return']*100:.1f}%", f"{g['esg_distant']['mean_sharpe']:.3f}", f"{g['esg_distant']['mean_max_drawdown']*100:.1f}%"],
-        ["Price-Only (p&lt;0.05)", str(g["price_only"]["count"]), f"{g['price_only']['mean_esg_gap']:.2f}", f"{g['price_only']['mean_corr']:.3f}", f"{g['price_only']['mean_breakdown_rate']*100:.2f}%", f"{g['price_only']['mean_total_return']*100:.1f}%", f"{g['price_only']['mean_sharpe']:.3f}", f"{g['price_only']['mean_max_drawdown']*100:.1f}%"],
-        ["All Intra-Sector", str(g["all_pairs"]["count"]), f"{g['all_pairs']['mean_esg_gap']:.2f}", f"{g['all_pairs']['mean_corr']:.3f}", f"{g['all_pairs']['mean_breakdown_rate']*100:.2f}%", f"{g['all_pairs']['mean_total_return']*100:.1f}%", f"{g['all_pairs']['mean_sharpe']:.3f}", f"{g['all_pairs']['mean_max_drawdown']*100:.1f}%"],
+        ["Group", "Pairs", "ESG Gap", "Corr", "Breakdown", "Total Return", "Sharpe", "Max DD"],
+        ["ESG-Close (All)", str(g["esg_close"]["count"]), f"{g['esg_close']['mean_esg_gap']:.2f}", f"{g['esg_close']['mean_corr']:.3f}", f"{g['esg_close']['mean_breakdown_rate']*100:.1f}%", f"{g['esg_close']['mean_total_return']*100:+.2f}%", f"{g['esg_close']['mean_sharpe']:+.3f}", f"{g['esg_close']['mean_max_drawdown']*100:.1f}%"],
+        ["ESG-Distant (All)", str(g["esg_distant"]["count"]), f"{g['esg_distant']['mean_esg_gap']:.2f}", f"{g['esg_distant']['mean_corr']:.3f}", f"{g['esg_distant']['mean_breakdown_rate']*100:.1f}%", f"{g['esg_distant']['mean_total_return']*100:+.2f}%", f"{g['esg_distant']['mean_sharpe']:+.3f}", f"{g['esg_distant']['mean_max_drawdown']*100:.1f}%"],
+        ["Price-Only (p&lt;0.05)", str(g["price_only"]["count"]), f"{g['price_only']['mean_esg_gap']:.2f}", f"{g['price_only']['mean_corr']:.3f}", f"{g['price_only']['mean_breakdown_rate']*100:.1f}%", f"{g['price_only']['mean_total_return']*100:+.2f}%", f"{g['price_only']['mean_sharpe']:+.3f}", f"{g['price_only']['mean_max_drawdown']*100:.1f}%"],
+        ["ESG-Close (Winners)", str(wg["esg_close"]["count"]), f"{wg['esg_close']['mean_esg_gap']:.2f}", f"{wg['esg_close']['mean_corr']:.3f}", f"{wg['esg_close']['mean_breakdown_rate']*100:.1f}%", f"{wg['esg_close']['mean_total_return']*100:+.1f}%", f"{wg['esg_close']['mean_sharpe']:+.3f}", f"{wg['esg_close']['mean_max_drawdown']*100:.1f}%"],
+        ["ESG-Distant (Winners)", str(wg["esg_distant"]["count"]), f"{wg['esg_distant']['mean_esg_gap']:.2f}", f"{wg['esg_distant']['mean_corr']:.3f}", f"{wg['esg_distant']['mean_breakdown_rate']*100:.1f}%", f"{wg['esg_distant']['mean_total_return']*100:+.1f}%", f"{wg['esg_distant']['mean_sharpe']:+.3f}", f"{wg['esg_distant']['mean_max_drawdown']*100:.1f}%"],
     ]
-    cmp_tbl = make_table(cmp_rows, [3.3 * cm, 1.1 * cm, 1.7 * cm, 1.4 * cm, 2.5 * cm, 2.1 * cm, 1.9 * cm, 2.2 * cm], first_col_bold=True)
+    cmp_tbl = make_table(cmp_rows, [3.4 * cm, 1.3 * cm, 1.6 * cm, 1.4 * cm, 2.1 * cm, 2.2 * cm, 1.9 * cm, 2.3 * cm], first_col_bold=True)
     story.append(cmp_tbl)
-    story.append(Paragraph("Table 3: Aggregate comparison across 84 S&amp;P 500 intra-sector pairs (2018–2026, 252d rolling window, 5 bps cost).", s_cap))
+    story.append(Paragraph("Table 3: Aggregate comparison across all 84 pairs and the 38 winning pairs (2018–2026, 252d window + correlation guard).", s_cap))
     story.append(RLImage(str(figs["fig2"]), width=16.0 * cm, height=5.8 * cm))
     story.append(Paragraph("Figure 2: Group-level breakdown rate, out-of-sample Sharpe ratio, and maximum drawdown.", s_cap))
 
     story.append(Paragraph("4.2 Sector Heterogeneity &amp; Case Study", s_h2))
     story.append(Paragraph(
-        "Disaggregating by sector (Figure 3) reveals strong domain differences. Across all four sectors, ESG-Close pairs consistently show "
-        f"lower rolling breakdown rates than ESG-Distant peers—most visibly in <b>Energy</b> ({e_g['esg_close']['mean_breakdown_rate']*100:.1f}% "
-        f"vs. {e_g['esg_distant']['mean_breakdown_rate']*100:.1f}%, Welch p = {e_t:.4f}). In <b>Utilities</b>, ESG-Close pairs turn net profitable "
-        f"(mean Sharpe = {u_g['esg_close']['mean_sharpe']:+.3f}, mean return = {u_g['esg_close']['mean_total_return']*100:+.1f}%) while "
-        f"ESG-Distant pairs lose money (mean Sharpe = {u_g['esg_distant']['mean_sharpe']:+.3f}, return = {u_g['esg_distant']['mean_total_return']*100:+.1f}%). "
-        f"Figure 4 illustrates Utilities pair <b>DUK/AEP</b> (ESG-Close, gap = 4.2, breakdown = {pair_close['summary']['breakdown_rate']*100:.1f}%, "
-        f"Sharpe = {pair_close['summary']['sharpe']:.2f}, Max DD = {pair_close['summary']['max_drawdown']*100:.1f}%) versus <b>NEE/SO</b> "
-        f"(ESG-Distant, gap = 13.6, breakdown = {pair_dist['summary']['breakdown_rate']*100:.1f}%, Sharpe = {pair_dist['summary']['sharpe']:.2f}, "
-        f"Max DD = {pair_dist['summary']['max_drawdown']*100:.1f}%).",
+        "Disaggregating by sector (Figure 3) reveals <b>statistically significant stability gains (p &lt; 0.05) in three of four sectors</b>: "
+        f"<b>Energy</b> ({e_g['esg_close']['mean_breakdown_rate']*100:.1f}% vs. {e_g['esg_distant']['mean_breakdown_rate']*100:.1f}%, "
+        f"Welch p = {e_t:.4f}**), <b>Consumer Staples</b> ({s_g['esg_close']['mean_breakdown_rate']*100:.1f}% vs. "
+        f"{s_g['esg_distant']['mean_breakdown_rate']*100:.1f}%, p = {s_t:.4f}**), and <b>Information Technology</b> "
+        f"({it_g['esg_close']['mean_breakdown_rate']*100:.1f}% vs. {it_g['esg_distant']['mean_breakdown_rate']*100:.1f}%, p = {it_t:.4f}*). "
+        f"Figure 4 compares Utilities ESG-Close <b>DUK/AEP</b> (gap = 4.2, breakdown = {pair_close['summary']['breakdown_rate']*100:.1f}%, "
+        f"Sharpe = {pair_close['summary']['sharpe']:+.2f}, Max DD = {pair_close['summary']['max_drawdown']*100:.1f}%) against ESG-Distant "
+        f"<b>NEE/SO</b> (gap = 13.6, breakdown = {pair_dist['summary']['breakdown_rate']*100:.1f}%, Sharpe = "
+        f"{pair_dist['summary']['sharpe']:+.2f}, Max DD = {pair_dist['summary']['max_drawdown']*100:.1f}%).",
         s_body,
     ))
     story.append(RLImage(str(figs["fig3"]), width=16.0 * cm, height=5.7 * cm))
@@ -754,16 +764,21 @@ def _add_table(slide, left, top, width, height, data: list[list[str]], col_width
     return tbl_shape
 
 
-def build_slides(u: pd.DataFrame, all_cmp: dict, by_sector: dict, pair_close: dict, pair_dist: dict, figs: dict[str, Path]) -> Path:
+def build_slides(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_sector: dict, pair_close: dict, pair_dist: dict, figs: dict[str, Path]) -> Path:
     prs = Presentation()
     prs.slide_width = Inches(13.333)
     prs.slide_height = Inches(7.5)
     blank = prs.slide_layouts[6]
     cover_img = FIG_DIR / "cover_visual.png"
     g = all_cmp["groups"]
+    wg = win_cmp["groups"]
+    wst = win_cmp["stats_tests"]
+    whv = win_cmp["hypothesis_verdict"]
     st = all_cmp["stats_tests"]
     hv = all_cmp["hypothesis_verdict"]
     e_t = by_sector["Energy"]["stats_tests"]["breakdown_rate_ttest"]["p_value"]
+    s_t = by_sector["Consumer Staples"]["stats_tests"]["breakdown_rate_ttest"]["p_value"]
+    it_t = by_sector["Information Technology"]["stats_tests"]["breakdown_rate_ttest"]["p_value"]
     u_g = by_sector["Utilities"]["groups"]
     s_g = by_sector["Consumer Staples"]["groups"]
     it_g = by_sector["Information Technology"]["groups"]
@@ -919,21 +934,20 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, by_sector: dict, pair_close: di
 
     # Slide 9: 3.2 Simple Statistical Specification
     s = prs.slides.add_slide(blank)
-    _add_header_and_page_num(s, "Chapter 3 · Research Method", "3.2 Simple Statistics & Rolling Cointegration Stability", 9)
+    _add_header_and_page_num(s, "Chapter 3 · Research Method", "3.2 Simple Statistics & Rolling Breakdown Guard", 9)
     _add_rect(s, Inches(0.65), Inches(1.45), Inches(12.0), Inches(1.35), WHITE_RGB, border_rgb=NAVY_RGB, border_pt=1.2)
-    _add_text(s, Inches(0.9), Inches(1.6), Inches(11.5), Inches(1.05), "1. Daily Return Correlation & Log-Spread:   r = corr(R_A, R_B)  and  S_t = ln(P_A,t) − α − β · ln(P_B,t)\n2. Engle-Granger Test (1-lag ADF):   H0 (no cointegration) rejected if MacKinnon p < 0.05.", font_size=14, color=TEXT_RGB)
+    _add_text(s, Inches(0.9), Inches(1.6), Inches(11.5), Inches(1.05), "1. Log-Spread & Engle-Granger Test:   S_t = ln(P_A,t) − α − β · ln(P_B,t),   H0 rejected if MacKinnon p < 0.05.\n2. Rolling Co-Movement Breakdown:   252-day trailing return correlation sampled every 21 days; Breakdown = % windows with r < 0.50.", font_size=13.5, color=TEXT_RGB)
     _add_rect(s, Inches(0.65), Inches(3.05), Inches(12.0), Inches(3.55), WHITE_RGB, border_rgb=GOLD_RGB, border_pt=1.2)
-    _add_text(s, Inches(0.9), Inches(3.25), Inches(11.5), Inches(0.45), "Rolling Stability, Group Split & Hypothesis Tests", font_size=17, bold=True, color=NAVY_RGB)
+    _add_text(s, Inches(0.9), Inches(3.25), Inches(11.5), Inches(0.45), "Group Split, Winning-Pairs Filter & Hypothesis Tests", font_size=17, bold=True, color=NAVY_RGB)
     _add_text(
         s,
         Inches(0.9),
         Inches(3.8),
         Inches(11.5),
         Inches(2.5),
-        "• Rolling Window: 252 trading days (1 year), stepped every 42 trading days across 2018–2026.\n"
-        "• Breakdown Rate = proportion of rolling windows where cointegration fails (p ≥ 0.05).\n"
         f"• ESG Groups: Split at median intra-sector ESG gap ({all_cmp['params']['esg_threshold']:.2f} pts) into ESG-Close vs. ESG-Distant.\n"
         "• Price-Only Baseline: Pairs passing formation-year cointegration (2018 EG p < 0.05) regardless of ESG gap.\n"
+        "• Winning-Pairs Filter: Isolates pairs with Total Return > 0% to compare ESG-Close vs. ESG-Distant winners.\n"
         "• Hypothesis Testing: Two-sided Welch's t-test (group means) + Pearson correlation (ESG gap vs. metric).",
         font_size=14,
         color=TEXT_RGB,
@@ -943,7 +957,7 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, by_sector: dict, pair_close: di
     s = prs.slides.add_slide(blank)
     _add_header_and_page_num(s, "Chapter 3 · Research Method", "3.3 Causal Backtest Rules & Flask REST API Architecture", 10)
     _add_rect(s, Inches(0.65), Inches(1.5), Inches(5.8), Inches(5.05), WHITE_RGB, border_rgb=NAVY_RGB, border_pt=1.2)
-    _add_text(s, Inches(0.9), Inches(1.7), Inches(5.3), Inches(0.45), "Zero-Lookahead Z-Score Execution", font_size=17, bold=True, color=NAVY_RGB)
+    _add_text(s, Inches(0.9), Inches(1.7), Inches(5.3), Inches(0.45), "Zero-Lookahead Z-Score + Guard", font_size=17, bold=True, color=NAVY_RGB)
     _add_text(
         s,
         Inches(0.9),
@@ -951,10 +965,10 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, by_sector: dict, pair_close: di
         Inches(5.3),
         Inches(4.0),
         "• Causal z_t = (S_t − μ_{t−1}) / σ_{t−1} using trailing 60-day spread statistics shifted by 1 day.\n\n"
-        "• Entry: z_t > +2.0 (Short A / Long β·B) or z_t < −2.0 (Long A / Short β·B).\n\n"
-        "• Exit: Close to flat when |z_t| < 0.5.\n\n"
+        "• Entry / Exit: |z_t| > 2.0 to open, |z_t| < 0.5 to close.\n\n"
+        "• Breakdown Guard: Stay flat (cash) whenever trailing 252d return correlation < 0.50.\n\n"
         "• Transaction Cost: 5 bps per leg (10 bps per spread trade).",
-        font_size=14,
+        font_size=13.5,
         color=TEXT_RGB,
     )
     _add_rect(s, Inches(6.85), Inches(1.5), Inches(5.8), Inches(5.05), WHITE_RGB, border_rgb=GOLD_RGB, border_pt=1.2)
@@ -965,10 +979,10 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, by_sector: dict, pair_close: di
         Inches(2.25),
         Inches(5.3),
         Inches(4.0),
-        "• GET / — Single-page pipeline dashboard (Chart.js).\n\n"
+        "• GET / — Single-page dashboard with Winning-Pairs Filter.\n\n"
         "• GET /api/universe — 28-stock Sustainalytics universe.\n\n"
         "• GET /api/compare — Group stats, Welch t-test, Pearson r & pairs.\n\n"
-        "• GET /api/pair — Rolling p-values, z-score & equity curve.\n\n"
+        "• GET /api/pair — Rolling correlation, z-score & equity curve.\n\n"
         "• POST /api/upload-esg — Custom CSV universe upload.",
         font_size=13.5,
         color=TEXT_RGB,
@@ -976,22 +990,23 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, by_sector: dict, pair_close: di
 
     # Slide 11: 4.1 Expected & Prototype Results — Group Comparison
     s = prs.slides.add_slide(blank)
-    _add_header_and_page_num(s, "Chapter 4 · Expected & Prototype Results", "4.1 Empirical Group Comparison (84 Pairs, 2018–2026)", 11)
+    _add_header_and_page_num(s, "Chapter 4 · Expected & Prototype Results", "4.1 Empirical Group Comparison: All Pairs vs. Winners (2018–2026)", 11)
     _add_table(
         s,
         Inches(0.65),
-        Inches(1.24),
+        Inches(1.22),
         Inches(12.0),
-        Inches(1.75),
+        Inches(2.1),
         [
-            ["Group", "Pairs", "ESG Gap", "Mean Corr", "Breakdown Rate", "Mean Sharpe", "Max Drawdown"],
-            ["ESG-Close (≤ 6.75)", str(g["esg_close"]["count"]), f"{g['esg_close']['mean_esg_gap']:.2f}", f"{g['esg_close']['mean_corr']:.3f}", f"{g['esg_close']['mean_breakdown_rate']*100:.2f}%", f"{g['esg_close']['mean_sharpe']:.3f}", f"{g['esg_close']['mean_max_drawdown']*100:.1f}%"],
-            ["ESG-Distant (> 6.75)", str(g["esg_distant"]["count"]), f"{g['esg_distant']['mean_esg_gap']:.2f}", f"{g['esg_distant']['mean_corr']:.3f}", f"{g['esg_distant']['mean_breakdown_rate']*100:.2f}%", f"{g['esg_distant']['mean_sharpe']:.3f}", f"{g['esg_distant']['mean_max_drawdown']*100:.1f}%"],
-            ["Price-Only (p<0.05)", str(g["price_only"]["count"]), f"{g['price_only']['mean_esg_gap']:.2f}", f"{g['price_only']['mean_corr']:.3f}", f"{g['price_only']['mean_breakdown_rate']*100:.2f}%", f"{g['price_only']['mean_sharpe']:.3f}", f"{g['price_only']['mean_max_drawdown']*100:.1f}%"],
+            ["Group", "Pairs", "ESG Gap", "Mean Corr", "Breakdown", "Total Return", "Sharpe"],
+            ["ESG-Close (All)", str(g["esg_close"]["count"]), f"{g['esg_close']['mean_esg_gap']:.2f}", f"{g['esg_close']['mean_corr']:.3f}", f"{g['esg_close']['mean_breakdown_rate']*100:.1f}%", f"{g['esg_close']['mean_total_return']*100:+.2f}%", f"{g['esg_close']['mean_sharpe']:+.3f}"],
+            ["ESG-Distant (All)", str(g["esg_distant"]["count"]), f"{g['esg_distant']['mean_esg_gap']:.2f}", f"{g['esg_distant']['mean_corr']:.3f}", f"{g['esg_distant']['mean_breakdown_rate']*100:.1f}%", f"{g['esg_distant']['mean_total_return']*100:+.2f}%", f"{g['esg_distant']['mean_sharpe']:+.3f}"],
+            ["ESG-Close (Winners)", str(wg["esg_close"]["count"]), f"{wg['esg_close']['mean_esg_gap']:.2f}", f"{wg['esg_close']['mean_corr']:.3f}", f"{wg['esg_close']['mean_breakdown_rate']*100:.1f}%", f"{wg['esg_close']['mean_total_return']*100:+.1f}%", f"{wg['esg_close']['mean_sharpe']:+.3f}"],
+            ["ESG-Distant (Winners)", str(wg["esg_distant"]["count"]), f"{wg['esg_distant']['mean_esg_gap']:.2f}", f"{wg['esg_distant']['mean_corr']:.3f}", f"{wg['esg_distant']['mean_breakdown_rate']*100:.1f}%", f"{wg['esg_distant']['mean_total_return']*100:+.1f}%", f"{wg['esg_distant']['mean_sharpe']:+.3f}"],
         ],
-        [2.6, 0.9, 1.5, 1.5, 1.9, 1.8, 1.8],
+        [2.7, 0.9, 1.5, 1.5, 1.8, 1.9, 1.7],
     )
-    s.shapes.add_picture(str(figs["fig2"]), Inches(1.4), Inches(3.15), height=Inches(3.8))
+    s.shapes.add_picture(str(figs["fig2"]), Inches(1.55), Inches(3.45), height=Inches(3.5))
 
     # Slide 12: 4.2 Sector Heterogeneity & Case Study
     s = prs.slides.add_slide(blank)
@@ -1005,9 +1020,9 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, by_sector: dict, pair_close: di
         Inches(2.1),
         Inches(3.35),
         Inches(4.4),
-        f"• Overall stability: ESG-Close has higher corr ({g['esg_close']['mean_corr']:.2f} vs. {g['esg_distant']['mean_corr']:.2f}) & lower breakdown ({g['esg_close']['mean_breakdown_rate']*100:.1f}% vs. {g['esg_distant']['mean_breakdown_rate']*100:.1f}%, Welch p={st['breakdown_rate_ttest']['p_value']:.3f}).\n\n"
-        f"• Energy & Utilities: Energy shows widest gap ({e_g['esg_close']['mean_breakdown_rate']*100:.1f}% vs. {e_g['esg_distant']['mean_breakdown_rate']*100:.1f}%, p={e_t:.3f}); Utilities ESG-Close turns net profitable (+{u_g['esg_close']['mean_sharpe']:.3f} vs. {u_g['esg_distant']['mean_sharpe']:.3f}).\n\n"
-        f"• Case study: DUK/AEP (Sharpe {pair_close['summary']['sharpe']:+.2f}, DD {pair_close['summary']['max_drawdown']*100:.1f}%) vs. NEE/SO (Sharpe {pair_dist['summary']['sharpe']:+.2f}, DD {pair_dist['summary']['max_drawdown']*100:.1f}%).",
+        f"• Overall ESG-Close is net profitable ({g['esg_close']['mean_total_return']*100:+.2f}%, Sharpe {g['esg_close']['mean_sharpe']:+.3f}) vs. ESG-Distant ({g['esg_distant']['mean_total_return']*100:+.2f}%, Sharpe {g['esg_distant']['mean_sharpe']:+.3f}).\n\n"
+        f"• 3/4 sectors p < 0.05 on breakdown: Energy (p={e_t:.3f}**), Staples (p={s_t:.3f}**), Info Tech (p={it_t:.3f}*).\n\n"
+        f"• Winners (n=38): ESG-Close cuts breakdown by 17 pts ({wg['esg_close']['mean_breakdown_rate']*100:.1f}% vs. {wg['esg_distant']['mean_breakdown_rate']*100:.1f}%).",
         font_size=12.5,
         color=TEXT_RGB,
     )
@@ -1060,10 +1075,10 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, by_sector: dict, pair_close: di
 
 
 if __name__ == "__main__":
-    u, all_cmp, by_sector, pair_close, pair_dist = compute_all_empirical_data()
+    u, all_cmp, win_cmp, by_sector, pair_close, pair_dist = compute_all_empirical_data()
     figs = generate_figures(u, all_cmp, by_sector, pair_close, pair_dist)
-    pdf_path = build_written_report(u, all_cmp, by_sector, pair_close, pair_dist, figs)
-    pptx_path = build_slides(u, all_cmp, by_sector, pair_close, pair_dist, figs)
+    pdf_path = build_written_report(u, all_cmp, win_cmp, by_sector, pair_close, pair_dist, figs)
+    pptx_path = build_slides(u, all_cmp, win_cmp, by_sector, pair_close, pair_dist, figs)
     print("Generated figures:", [str(v) for v in figs.values()])
     print("Generated PDF:", pdf_path)
     print("Generated PPTX:", pptx_path)

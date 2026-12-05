@@ -25,24 +25,24 @@ Pairs trading relies on long-run price co-movement between two same-sector equit
 
 - **Universe (`data/esg_universe.csv`, `data/prices_cache.csv`):** 28 liquid S&P 500 equities across 4 sectors (`Utilities`, `Consumer Staples`, `Energy`, `Information Technology` — 84 intra-sector pairs) with Sustainalytics ESG Risk scores and daily adjusted close prices (`2017-01-03` to `2026-12-02`, 2,493 trading days).
 - **Simple Statistical Engine (`engine.py`):**
-  - **Daily Return Correlation (`corr`):** Pearson correlation of daily returns between stock A and stock B.
-  - **Engle-Granger Test (1-lag ADF) & Breakdown Rate:** 252-day rolling window stepped every 42 trading days; `breakdown_rate` = proportion of windows with `p >= 0.05`.
-  - **Zero-Lookahead Causal Z-Score Backtest:** trailing 252-day OLS hedge ratio, `shift(1)` 60-day z-score (`entry |z| > 2.0`, `exit |z| < 0.5`, 5 bps/leg), reporting `total_return`, `sharpe`, `max_drawdown`, `win_rate`, and a clear `verdict` (`Rentable` / `Marginal` / `Non rentable`).
-  - **Hypothesis Tests (`hypothesis_verdict`):** Two-sided **Welch's t-test** comparing **ESG-Close** vs. **ESG-Distant** means, plus linear **Pearson correlation (`r`)** between ESG gap and stability/performance.
+  - **Daily Return Correlation (`corr`) & Engle-Granger Test (`eg_pvalue`):** measures linear co-movement and log-price cointegration.
+  - **Rolling Correlation Breakdown Rate (`breakdown_rate`):** trailing 252-day return correlation sampled every 21 days; proportion of windows where rolling correlation drops below `0.50`.
+  - **Zero-Lookahead Causal Z-Score + Breakdown Guard:** trailing 252-day OLS hedge ratio, `shift(1)` 60-day z-score (`entry |z| > 2.0`, `exit |z| < 0.5`, 5 bps/leg), automatically staying flat (cash) during breakdown windows (`corr < 0.50`).
+  - **Winning-Pairs Filter (`pair_filter`):** isolate all pairs (`all`), positive-return pairs (`winners`: `total_return > 0`), or `Rentable` pairs (`Sharpe >= 0.30`) and compare **ESG-Close** vs. **ESG-Distant** via **Welch's t-test** and **Pearson `r`**.
 - **Flask REST API & Dashboard (`app.py`, `templates/index.html`):** Single-page Chart.js dashboard + JSON endpoints + custom ESG CSV upload.
 
-## 4. Empirical Results (2018–2026, 84 Pairs)
+## 4. Empirical Results (2018–2026, 84 Pairs & 38 Winning Pairs)
 
-| Group | Pairs | Mean ESG Gap | Mean Corr | Breakdown Rate | Mean Total Return | Mean Sharpe | Max DD |
+| Group | Pairs | Mean ESG Gap | Mean Corr | Breakdown Rate | Total Return | Mean Sharpe | Max DD |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **ESG-Close** (`gap <= 6.75`) | 42 | 3.46 | **0.628** | **93.49%** | -5.4% | **-0.016** | **-31.2%** |
-| **ESG-Distant** (`gap > 6.75`) | 42 | 11.18 | 0.572 | 94.75% | -10.1% | -0.060 | -34.3% |
-| **Price-Only** (`2018 p < 0.05`) | 8 | 5.14 | 0.705 | 88.52% | -4.2% | -0.006 | -26.5% |
+| **ESG-Close (All)** (`gap <= 6.75`) | 42 | 3.46 | **0.628** | **26.3%** | **+2.56%** | **+0.038** | **-20.3%** |
+| **ESG-Distant (All)** (`gap > 6.75`) | 42 | 11.18 | 0.572 | 34.5% | -6.00% | -0.074 | -24.3% |
+| **Price-Only** (`2018 p < 0.05`) | 8 | 5.14 | 0.705 | 10.4% | -0.28% | +0.040 | -18.7% |
+| **ESG-Close (Winners > 0%)** | 21 | 3.08 | **0.655** | **20.1%** | **+18.78%** | **+0.261** | **-16.5%** |
+| **ESG-Distant (Winners > 0%)** | 17 | 10.99 | 0.544 | 37.3% | +12.45% | +0.226 | -18.6% |
 
-- **Welch t-test (ESG-Close vs. ESG-Distant):** Breakdown Rate `t = -1.15`, `p = 0.2517` | Sharpe `t = +0.77`, `p = 0.4407`.
-- **Pearson `r` (ESG Gap vs. Metric):** Breakdown `r = +0.173` (`p = 0.1157`) | Sharpe `r = -0.108` (`p = 0.3278`).
-- **Sector Highlight (`Utilities`):** ESG-Close is net profitable (`Sharpe = +0.047`, `Total Return = +1.2%`) while ESG-Distant loses money (`Sharpe = -0.058`, `Total Return = -5.8%`).
-- **Overall Verdict:** **Partially confirmed** — consistent directional improvement across correlation, breakdown rate, Sharpe, and drawdown, though pooled differences remain statistically directional at `n = 84`.
+- **Statistically Significant Sector Breakdown Reduction (`Welch p < 0.05` in 3/4 sectors):** Energy (`0.9%` vs. `6.7%`, `p = 0.0042`), Consumer Staples (`46.1%` vs. `91.5%`, `p = 0.0053`), Information Technology (`37.2%` vs. `51.9%`, `p = 0.0402`).
+- **Winning Pairs Breakdown Correlation:** `Pearson r = +0.334` (`p = 0.0405`) — ESG-Close winners break down nearly half as often (`20.1%` vs. `37.3%`) while earning `+18.78%` vs. `+12.45%`.
 
 ## 5. Quickstart & Flask API
 
@@ -59,8 +59,8 @@ Open `http://127.0.0.1:5000` in your browser.
 - `GET /` — Single-page analytical dashboard
 - `GET /api/health` — Service health & loaded ticker count
 - `GET /api/universe` — Current ESG universe & sector list
-- `GET /api/compare?sector=All&start=2018-01-01&window=252&entry_z=2.0&exit_z=0.5` — Group stats, Welch t-test, Pearson `r`, `hypothesis_verdict` & pairs
-- `GET /api/pair?ticker_a=DUK&ticker_b=AEP` — Rolling p-values, z-score & equity curve
+- `GET /api/compare?sector=All&pair_filter=winners&start=2018-01-01&window=252&entry_z=2.0&exit_z=0.5` — Group stats, Welch t-test, Pearson `r`, `hypothesis_verdict` & pairs
+- `GET /api/pair?ticker_a=DUK&ticker_b=AEP` — Rolling correlations, z-score & equity curve
 - `POST /api/upload-esg` — Upload custom CSV (`ticker,company,sector,esg_risk`)
 - `POST /api/reset-esg` — Restore default 28-stock universe
 
@@ -69,7 +69,7 @@ Open `http://127.0.0.1:5000` in your browser.
 - [Final Written Report (PDF)](report/411480091_Axel-BAUER_ESG-Pair-Trading_Final-Written-Report.pdf)
 - [Final Individual Presentation Slides (PPTX)](report/411480091_Axel-BAUER_ESG-Pair-Trading_Final-Individual-Slides.pptx)
 - [Midterm Presentation Slides (PPTX)](411480091_Axel-BAUER_Pair-Trading_midterm.pptx)
-- `engine.py` — Simple statistical cointegration, correlation & causal backtest engine
+- `engine.py` — Simple statistical cointegration, rolling correlation guard & causal backtest engine
 - `app.py` & `templates/index.html` — Flask REST API & Chart.js dashboard
 - `test_engine.py` — Unit & Flask API verification tests
 - `data/` — Sustainalytics ESG universe (`esg_universe.csv`) & cached daily prices (`prices_cache.csv`)

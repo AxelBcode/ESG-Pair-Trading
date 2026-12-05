@@ -102,6 +102,9 @@ def api_compare():
         exit_z = max(0.0, min(entry_z - 0.1, float(request.args.get("exit_z", 0.5))))
         raw_thresh = request.args.get("esg_threshold", "").strip()
         esg_threshold = float(raw_thresh) if raw_thresh != "" else None
+        pair_filter = request.args.get("pair_filter", "all").strip().lower()
+        if pair_filter not in {"all", "winners", "profitable"}:
+            pair_filter = "all"
 
         u = STATE["universe"]
         prices = _get_prices(start, end)
@@ -115,6 +118,7 @@ def api_compare():
             entry_z=entry_z,
             exit_z=exit_z,
             esg_threshold=esg_threshold,
+            pair_filter=pair_filter,
         )
         return jsonify(result)
     except ValueError as exc:

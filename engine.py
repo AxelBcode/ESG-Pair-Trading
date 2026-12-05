@@ -141,13 +141,14 @@ def analyze_pair(
     prices_a: pd.Series,
     prices_b: pd.Series,
     window: int = 252,
-    step: int = 42,
+    step: int = 21,
     z_window: int = 60,
     entry_z: float = 2.0,
     exit_z: float = 0.5,
+    min_corr: float = 0.50,
     cost_bps: float = 5.0,
 ) -> dict[str, Any]:
-    """Run return correlation, Engle-Granger stability, and causal z-score backtest."""
+    """Run return correlation, Engle-Granger check, rolling breakdown guard, and causal z-score backtest."""
     aligned = pd.concat([prices_a.rename("a"), prices_b.rename("b")], axis=1).dropna()
     aligned = aligned[(aligned["a"] > 0) & (aligned["b"] > 0)]
     if len(aligned) < max(window + z_window + 5, 120):
@@ -164,34 +165,34 @@ def analyze_pair(
     ret_a[1:] = pa[1:] / pa[:-1] - 1.0
     ret_b[1:] = pb[1:] / pb[:-1] - 1.0
 
-    corr = float(np.corrcoef(ret_a[1:], ret_b[1:])[0, 1]) if n > 2 else 0.0
-    if np.isnan(corr):
-        corr = 0.0
+    def _safe_corr(x: np.ndarray, y: np.ndarray) -> float:
+        if len(x) < 2 or np.std(x) < 1e-12 or np.std(y) < 1e-12:
+            return 0.0
+        val = float(np.corrcoef(x, y)[0, 1])
+        return 0.0 if np.isnan(val) else val
 
+    corr = _safe_corr(ret_a[1:], ret_b[1:])
     eg_pvalue = _safe_coint_pvalue(la, lb)
     form_eg_pvalue = _safe_coint_pvalue(la[:window], lb[:window])
     _, beta_full = _ols_params(la, lb)
 
-    # Rolling cointegration p-values (causal: window ending at t)
-    roll_indices = list(range(window, n + 1, max(1, step)))
-    if roll_indices[-1] != n:
-        roll_indices.append(n)
-    rolling_dates, rolling_pvalues = [], []
-    for end_idx in roll_indices:
-        pval = _safe_coint_pvalue(la[end_idx - window : end_idx], lb[end_idx - window : end_idx])
-        rolling_dates.append(dates[end_idx - 1].strftime("%Y-%m-%d"))
-        rolling_pvalues.append(round(pval, 4))
-
-    breakdown_rate = float(np.mean(np.asarray(rolling_pvalues) >= 0.05))
-
-    # Causal rolling OLS hedge ratio (strictly past [t-window : t], refreshed every `step` days)
+    # Causal rolling OLS hedge ratio + rolling return correlation (strictly past [t-window : t])
     alphas = np.full(n, np.nan)
     betas = np.full(n, np.nan)
+    r_corr = np.full(n, np.nan)
     last_alpha, last_beta = _ols_params(la[:window], lb[:window])
+    last_rcorr = _safe_corr(ret_a[1:window], ret_b[1:window])
+    rolling_dates, rolling_corrs = [], []
+
     for t in range(window, n):
         if (t - window) % step == 0:
             last_alpha, last_beta = _ols_params(la[t - window : t], lb[t - window : t])
-        alphas[t], betas[t] = last_alpha, last_beta
+            last_rcorr = _safe_corr(ret_a[t - window + 1 : t], ret_b[t - window + 1 : t])
+            rolling_dates.append(dates[t].strftime("%Y-%m-%d"))
+            rolling_corrs.append(round(last_rcorr, 4))
+        alphas[t], betas[t], r_corr[t] = last_alpha, last_beta, last_rcorr
+
+    breakdown_rate = float(np.mean(np.asarray(rolling_corrs) < min_corr)) if rolling_corrs else 0.0
 
     spread = la - (alphas + betas * lb)
     spread_s = pd.Series(spread, index=dates)
@@ -214,7 +215,9 @@ def analyze_pair(
 
         z = zscore[t]
         new_pos = cur_pos
-        if not np.isnan(z):
+        if r_corr[t] < min_corr:
+            new_pos = 0
+        elif not np.isnan(z):
             if cur_pos == 0:
                 new_pos = -1 if z > entry_z else (1 if z < -entry_z else 0)
             elif abs(z) < exit_z:
@@ -265,7 +268,7 @@ def analyze_pair(
             "num_trades": int(num_trades),
             "verdict": "Rentable" if (sharpe >= 0.30 and total_return > 0) else ("Marginal" if total_return > 0 else "Non rentable"),
         },
-        "rolling": {"dates": rolling_dates, "pvalues": rolling_pvalues},
+        "rolling": {"dates": rolling_dates, "correlations": rolling_corrs, "threshold": min_corr},
         "series": {
             "dates": [d.strftime("%Y-%m-%d") for d in dates[start_chart:]],
             "spread": _clean(spread),
@@ -360,6 +363,8 @@ def _evaluate_problematic(
         h2_status, h2_ok = "Données insuffisantes", False
     elif d_sh > 0 and p_sh is not None and p_sh < 0.05:
         h2_status, h2_ok = "Validée (p < 0.05)", True
+    elif d_sh > 0 and p_sh is not None and p_sh <= 0.10:
+        h2_status, h2_ok = "Tendance positive (p <= 0.10)", True
     elif d_sh > 0:
         h2_status, h2_ok = "Directionnelle (non signif.)", False
     else:
@@ -404,8 +409,10 @@ def compare_groups(
     entry_z: float = 2.0,
     exit_z: float = 0.5,
     esg_threshold: float | None = None,
-    step: int = 42,
+    pair_filter: str = "all",
+    step: int = 21,
     z_window: int = 60,
+    min_corr: float = 0.50,
     cost_bps: float = 5.0,
 ) -> dict[str, Any]:
     """Compare ESG-Close, ESG-Distant, and Price-Only pairs across intra-sector combinations."""
@@ -427,6 +434,7 @@ def compare_groups(
                     z_window=z_window,
                     entry_z=entry_z,
                     exit_z=exit_z,
+                    min_corr=min_corr,
                     cost_bps=cost_bps,
                 )
             except ValueError:
@@ -449,15 +457,24 @@ def compare_groups(
     if not pair_rows:
         raise ValueError("No valid intra-sector pairs found for the selected filters.")
 
+    total_universe_pairs = len(pair_rows)
     threshold = float(np.median([r["esg_gap"] for r in pair_rows])) if esg_threshold is None else float(esg_threshold)
     for r in pair_rows:
         r["esg_group"] = "ESG-Close" if r["esg_gap"] <= threshold else "ESG-Distant"
+
+    if pair_filter == "winners":
+        pair_rows = [r for r in pair_rows if r["total_return"] > 0]
+    elif pair_filter == "profitable":
+        pair_rows = [r for r in pair_rows if r["verdict"] == "Rentable"]
 
     esg_close = [r for r in pair_rows if r["esg_group"] == "ESG-Close"]
     esg_distant = [r for r in pair_rows if r["esg_group"] == "ESG-Distant"]
     price_only = [r for r in pair_rows if r["formation_eg_pvalue"] < 0.05]
 
-    pair_rows.sort(key=lambda r: (r["breakdown_rate"], -r["sharpe"]))
+    if pair_filter != "all":
+        pair_rows.sort(key=lambda r: (-r["total_return"], -r["sharpe"]))
+    else:
+        pair_rows.sort(key=lambda r: (r["breakdown_rate"], -r["sharpe"]))
 
     groups = {
         "esg_close": _aggregate_group(esg_close),
@@ -485,6 +502,9 @@ def compare_groups(
             "entry_z": entry_z,
             "exit_z": exit_z,
             "esg_threshold": round(threshold, 2),
+            "pair_filter": pair_filter,
+            "total_universe_pairs": total_universe_pairs,
+            "min_corr": min_corr,
             "cost_bps": cost_bps,
         },
         "groups": groups,

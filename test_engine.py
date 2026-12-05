@@ -39,12 +39,13 @@ def test_cointegration_and_causality():
 
     res_coint = analyze_pair(pa, pb, window=252, step=21)
     assert res_coint["summary"]["eg_pvalue"] < 0.05
-    assert res_coint["summary"]["breakdown_rate"] < 0.40
+    assert res_coint["summary"]["breakdown_rate"] < 0.30
 
     # Independent random walks should break down frequently
     rw2 = np.cumsum(rng.normal(0.0005, 0.018, size=700))
     pc = pd.Series(100.0 * np.exp(rw2), index=dates)
     res_broken = analyze_pair(pa, pc, window=252, step=21)
+    assert res_broken["summary"]["breakdown_rate"] > 0.70
     assert res_broken["summary"]["breakdown_rate"] > res_coint["summary"]["breakdown_rate"]
 
     # Causality check: perturbing future prices after day 500 must not alter signals/equity before day 500
@@ -88,7 +89,14 @@ def test_real_data_and_api():
     assert np.isfinite(pair_json["summary"]["corr"])
     assert pair_json["summary"]["verdict"] in {"Rentable", "Marginal", "Non rentable"}
     assert "johansen_coint" not in pair_json["summary"]
-    assert len(pair_json["rolling"]["pvalues"]) > 5
+    assert len(pair_json["rolling"]["correlations"]) > 5
+
+    r_win = client.get("/api/compare?sector=All&pair_filter=winners")
+    assert r_win.status_code == 200
+    win_json = r_win.get_json()
+    assert len(win_json["pairs"]) > 0
+    assert all(p["total_return"] > 0 for p in win_json["pairs"])
+    assert win_json["groups"]["esg_close"]["count"] + win_json["groups"]["esg_distant"]["count"] == len(win_json["pairs"])
 
     # Upload valid & invalid CSV
     bad = client.post("/api/upload-esg", data={"file": (io.BytesIO(b"bad,col\n1,2\n"), "bad.csv")})

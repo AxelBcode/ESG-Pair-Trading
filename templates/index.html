@@ -176,6 +176,14 @@
           <input id="esgThreshInput" type="number" step="0.5" placeholder="Auto median" />
         </div>
         <div>
+          <label for="pairFilterSelect">Pairs Filter</label>
+          <select id="pairFilterSelect" onchange="runComparison()">
+            <option value="all">All Pairs</option>
+            <option value="winners">Winning Pairs (Return &gt; 0%)</option>
+            <option value="profitable">Rentable Only (Sharpe ≥ 0.30)</option>
+          </select>
+        </div>
+        <div>
           <button id="runBtn" onclick="runComparison()">Run Pipeline</button>
         </div>
       </div>
@@ -441,7 +449,8 @@
         window: document.getElementById("windowInput").value,
         entry_z: document.getElementById("entryZInput").value,
         exit_z: document.getElementById("exitZInput").value,
-        esg_threshold: document.getElementById("esgThreshInput").value
+        esg_threshold: document.getElementById("esgThreshInput").value,
+        pair_filter: document.getElementById("pairFilterSelect").value
       });
       const res = await fetch(`/api/compare?${params}`);
       const data = await res.json();
@@ -453,15 +462,21 @@
 
       const tBr = data.stats_tests.breakdown_rate_ttest;
       const tSh = data.stats_tests.sharpe_ttest;
+      const nClose = data.groups.esg_close.count;
+      const nDist = data.groups.esg_distant.count;
+      const totalAll = data.params.total_universe_pairs || data.pairs.length;
       document.getElementById("statsBar").innerHTML =
         `<strong>Welch t-test (ESG-Close vs ESG-Distant):</strong> ` +
         `Breakdown Rate p = <b>${tBr.p_value ?? "N/A"}</b> | ` +
         `Sharpe Ratio p = <b>${tSh.p_value ?? "N/A"}</b> | ` +
-        `Total pairs evaluated: <b>${data.pairs.length}</b> (cutoff = ${data.params.esg_threshold} ESG pts)`;
+        `Showing <b>${data.pairs.length}/${totalAll}</b> pairs (ESG-Close: ${nClose} vs ESG-Distant: ${nDist}, cutoff = ${data.params.esg_threshold} pts)`;
 
-      setStatus(`Evaluated ${data.pairs.length} pairs.`);
+      setStatus(`Showing ${data.pairs.length}/${totalAll} pairs.`);
       if (data.pairs.length > 0) {
         await selectPair(data.pairs[0].ticker_a, data.pairs[0].ticker_b, 0);
+      } else {
+        document.getElementById("selectedPairTitle").textContent = "—";
+        document.getElementById("selectedPairMeta").textContent = "No pairs match this filter.";
       }
     }
 
@@ -523,12 +538,13 @@
         `Breakdown=${pct(s.breakdown_rate)} | Sharpe=${s.sharpe.toFixed(2)} | ` +
         `Total Return=${pct(s.total_return)} | Max DD=${pct(s.max_drawdown)} | Trades=${s.num_trades} | Verdict=${s.verdict}`;
 
+      const th = data.rolling.threshold ?? 0.5;
       drawLineChart(
         "chartPval",
-        "Rolling Engle-Granger p-value (252d)",
+        `Rolling 252d Return Correlation (Breakdown < ${th})`,
         data.rolling.dates,
-        [{ label: "EG p-value", data: data.rolling.pvalues, borderColor: "#1E2761", borderWidth: 1.8, pointRadius: 1.5 }],
-        [[0.05, "p = 0.05", "#B8333A"]]
+        [{ label: "Rolling Corr", data: data.rolling.correlations, borderColor: "#1E2761", borderWidth: 1.8, pointRadius: 1.5 }],
+        [[th, `Cutoff = ${th}`, "#B8333A"]]
       );
 
       const ez = parseFloat(document.getElementById("entryZInput").value);
