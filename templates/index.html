@@ -3,147 +3,457 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ESG-Filtered Pairs Trading | Cointegration Stability Study</title>
+  <title>ESG-Filtered Pairs Trading | Cointegration Stability Research Lab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <style>
     :root {
-      --navy: #1E2761;
-      --navy-light: #2B3A82;
-      --gold: #C9A227;
-      --bg: #F4F6FB;
+      --primary: #1E3A5F;
+      --primary-deep: #0F2342;
+      --secondary: #2563EB;
+      --accent: #A16207;
+      --bg: #F8FAFC;
       --card: #FFFFFF;
-      --text: #1B1B1F;
-      --muted: #5A6472;
-      --border: #DCE2EE;
-      --green: #1B7F5C;
-      --red: #B8333A;
+      --surface: #F1F5F9;
+      --surface-alt: #F8FAFC;
+      --text: #0F172A;
+      --muted: #475569;
+      --border: #CBD5E1;
+      --border-soft: #E2E8F0;
+      --green: #059669;
+      --green-bg: #ECFDF5;
+      --red: #DC2626;
+      --red-bg: #FEF2F2;
+      --amber: #B45309;
+      --amber-bg: #FFFBEB;
+      --font-sans: "Fira Sans", "Segoe UI", system-ui, sans-serif;
+      --font-mono: "Fira Code", Consolas, monospace;
+      --shadow-sm: 0 1px 3px rgba(15, 35, 66, 0.06);
+      --shadow-md: 0 4px 14px rgba(15, 35, 66, 0.08);
     }
     * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
     body {
       margin: 0;
-      font-family: "Segoe UI", Calibri, system-ui, sans-serif;
+      font-family: var(--font-sans);
       background: var(--bg);
       color: var(--text);
-      line-height: 1.45;
+      line-height: 1.5;
+      font-size: 14px;
     }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
     header {
-      background: linear-gradient(120deg, var(--navy), var(--navy-light));
-      color: #fff;
-      padding: 20px 28px;
-      border-bottom: 4px solid var(--gold);
+      background: linear-gradient(125deg, var(--primary-deep) 0%, var(--primary) 62%, #264B7A 100%);
+      color: #FFFFFF;
+      padding: 22px 24px 18px;
+      border-bottom: 4px solid var(--accent);
     }
-    header h1 { margin: 0 0 4px; font-size: 1.45rem; }
-    header p { margin: 0; font-size: 0.92rem; color: #CADCFC; }
-    main { max-width: 1280px; margin: 20px auto; padding: 0 18px 40px; }
-    .card {
+    .header-inner {
+      max-width: 1360px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #FDE68A;
+      margin-bottom: 6px;
+    }
+    header h1 { margin: 0 0 6px; font-size: 1.55rem; font-weight: 700; letter-spacing: -0.01em; }
+    header p { margin: 0; font-size: 0.92rem; color: #DCE7F7; max-width: 760px; }
+    .meta-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .meta-pill {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: #F8FAFC;
+    }
+    .section-nav {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+    }
+    .nav-inner {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 8px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .nav-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      text-decoration: none;
+      color: var(--muted);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 6px;
+      transition: background-color 180ms ease, color 180ms ease;
+    }
+    .nav-link:hover { background: var(--surface); color: var(--primary); }
+    #statusMsg {
+      margin-left: auto;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      font-weight: 500;
+      color: var(--primary);
+      background: #EFF6FF;
+      border: 1px solid #BFDBFE;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    main { max-width: 1360px; margin: 18px auto 48px; padding: 0 20px; }
+    section.card {
       background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 16px 20px;
-      margin-bottom: 18px;
-      box-shadow: 0 2px 6px rgba(30,39,97,0.05);
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 20px;
+      box-shadow: var(--shadow-sm);
+      scroll-margin-top: 66px;
     }
-    .card h2 {
-      margin: 0 0 12px;
-      font-size: 1.05rem;
-      color: var(--navy);
-      border-left: 4px solid var(--gold);
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+    .section-head h2 {
+      margin: 0;
+      font-size: 1.08rem;
+      font-weight: 700;
+      color: var(--primary);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border-left: 4px solid var(--accent);
       padding-left: 10px;
+    }
+    .section-lead {
+      margin: 0;
+      font-size: 0.84rem;
+      color: var(--muted);
+      max-width: 780px;
     }
     .controls {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
       gap: 10px;
       align-items: end;
     }
-    label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    label { display: block; font-size: 0.75rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
     input, select {
       width: 100%;
-      padding: 7px 9px;
+      padding: 7px 10px;
       border: 1px solid var(--border);
       border-radius: 6px;
-      font-size: 0.88rem;
-      background: #fff;
+      font-size: 0.84rem;
+      font-family: var(--font-sans);
+      color: var(--text);
+      background: #FFFFFF;
+      transition: border-color 160ms ease, box-shadow 160ms ease;
     }
     button {
-      background: var(--navy);
-      color: #fff;
-      border: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: var(--primary);
+      color: #FFFFFF;
+      border: 1px solid var(--primary);
       border-radius: 6px;
       padding: 8px 14px;
+      font-family: var(--font-sans);
       font-weight: 600;
+      font-size: 0.84rem;
       cursor: pointer;
-      font-size: 0.88rem;
+      transition: background-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
     }
-    button:hover { background: var(--navy-light); }
-    button.secondary { background: #fff; color: var(--navy); border: 1px solid var(--navy); }
+    button:hover { background: var(--primary-deep); box-shadow: 0 2px 6px rgba(15, 35, 66, 0.18); }
+    button.secondary { background: #FFFFFF; color: var(--primary); border: 1px solid var(--border); }
+    button.secondary:hover { background: var(--surface); border-color: var(--primary); }
+    :focus-visible { outline: 2px solid var(--secondary); outline-offset: 2px; }
     .upload-row {
       margin-top: 12px;
-      padding-top: 10px;
+      padding-top: 12px;
       border-top: 1px dashed var(--border);
       display: flex;
       flex-wrap: wrap;
       gap: 10px;
       align-items: center;
-      font-size: 0.84rem;
+      font-size: 0.82rem;
       color: var(--muted);
     }
-    .kpi-grid {
+    .hero-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
       gap: 14px;
+      margin-bottom: 14px;
     }
-    .kpi-box {
+    .hero-card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border-soft);
+      border-left: 4px solid var(--primary);
+      border-radius: 10px;
+      padding: 13px 15px;
+      transition: box-shadow 180ms ease;
+    }
+    .hero-card:hover { box-shadow: var(--shadow-md); }
+    .hero-card.is-good { border-left-color: var(--green); }
+    .hero-card.is-bad { border-left-color: var(--red); }
+    .hero-card.is-warn { border-left-color: var(--amber); }
+    .hero-label { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 4px; }
+    .hero-value { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 1.48rem; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+    .hero-sub { font-size: 0.8rem; color: var(--muted); }
+    .insights-box {
+      background: #EFF6FF;
+      border: 1px solid #BFDBFE;
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+    }
+    .insights-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--primary);
+      margin-bottom: 6px;
+    }
+    .insights-list { margin: 0; padding-left: 18px; font-size: 0.85rem; color: var(--text); }
+    .insights-list li { margin-bottom: 4px; }
+    .insights-list li:last-child { margin-bottom: 0; }
+    .pipeline-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .pipe-step {
+      position: relative;
+      background: #FFFFFF;
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 10px;
       padding: 12px 14px;
-      background: #FAFBFD;
     }
-    .kpi-box h3 { margin: 0 0 8px; font-size: 0.96rem; color: var(--navy); display: flex; justify-content: space-between; }
-    .kpi-row { display: flex; justify-content: space-between; font-size: 0.86rem; padding: 3px 0; border-bottom: 1px solid #EEF1F7; }
+    .pipe-num {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--primary);
+      background: var(--surface);
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+    }
+    .pipe-step h4 { margin: 0 0 4px; font-size: 0.9rem; color: var(--primary); }
+    .pipe-step p { margin: 0; font-size: 0.8rem; color: var(--muted); }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; }
+    .kpi-box {
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 13px 15px;
+      background: var(--surface-alt);
+    }
+    .kpi-box h3 {
+      margin: 0 0 8px;
+      font-size: 0.92rem;
+      color: var(--primary);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .kpi-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.83rem;
+      padding: 4px 0;
+      border-bottom: 1px solid var(--border-soft);
+    }
     .kpi-row:last-child { border-bottom: none; }
+    .kpi-row strong { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
     .badge {
       display: inline-block;
-      padding: 2px 8px;
-      border-radius: 12px;
-      font-size: 0.75rem;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
       font-weight: 600;
+      white-space: nowrap;
     }
-    .badge-close { background: #E3F5ED; color: var(--green); }
-    .badge-dist { background: #FBEAEA; color: var(--red); }
-    .badge-marg { background: #FEF6E0; color: #9A6B00; }
+    .badge-close { background: var(--green-bg); color: var(--green); border: 1px solid #A7F3D0; }
+    .badge-dist { background: var(--red-bg); color: var(--red); border: 1px solid #FECACA; }
+    .badge-marg { background: var(--amber-bg); color: var(--amber); border: 1px solid #FDE68A; }
     .stats-bar {
       margin-top: 12px;
-      padding: 9px 12px;
-      background: #EEF2FA;
-      border-radius: 6px;
-      font-size: 0.86rem;
-      color: var(--navy);
+      padding: 10px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      font-size: 0.83rem;
+      color: var(--primary);
     }
-    .table-wrap { overflow-x: auto; max-height: 360px; overflow-y: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-    th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
-    th { background: #F4F6FB; color: var(--navy); position: sticky; top: 0; cursor: pointer; }
-    tbody tr { cursor: pointer; }
-    tbody tr:hover { background: #F0F4FC; }
-    tbody tr.active-row { background: #E4ECFB; font-weight: 600; }
     .charts-grid { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 14px; }
     @media (min-width: 960px) { .charts-grid { grid-template-columns: repeat(2, 1fr); } }
-    .chart-box { background: #FAFBFD; border: 1px solid var(--border); border-radius: 8px; padding: 10px; height: 290px; }
-    .pair-meta { font-size: 0.88rem; color: var(--muted); margin-bottom: 10px; }
-    .api-list { font-family: Consolas, monospace; font-size: 0.82rem; background: #F4F6FB; padding: 10px 14px; border-radius: 6px; overflow-x: auto; }
-    #statusMsg { font-size: 0.84rem; color: var(--navy); font-weight: 600; margin-left: auto; }
+    .chart-card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .chart-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    .chart-card-title { margin: 0; font-size: 0.88rem; font-weight: 700; color: var(--primary); }
+    .chart-card-tag { font-family: var(--font-mono); font-size: 0.7rem; color: var(--muted); background: #FFFFFF; border: 1px solid var(--border-soft); padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+    .chart-caption { margin: 0; font-size: 0.78rem; color: var(--muted); }
+    .chart-canvas-wrap { position: relative; height: 270px; width: 100%; }
+    .chart-canvas-wrap.tall { height: 290px; }
+    .table-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .search-box { max-width: 280px; }
+    .table-wrap { overflow-x: auto; max-height: 390px; overflow-y: auto; border: 1px solid var(--border-soft); border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border-soft); white-space: nowrap; }
+    th { background: var(--surface); color: var(--primary); position: sticky; top: 0; font-weight: 700; z-index: 2; }
+    td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    tbody tr { cursor: pointer; transition: background-color 140ms ease; }
+    tbody tr:hover { background: #EFF6FF; }
+    tbody tr.active-row { background: #DBEAFE; font-weight: 600; }
+    .pair-kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .pair-kpi {
+      background: var(--surface-alt);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      padding: 8px 11px;
+    }
+    .pair-kpi span { display: block; font-size: 0.72rem; font-weight: 600; color: var(--muted); text-transform: uppercase; }
+    .pair-kpi strong { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 0.98rem; color: var(--text); }
+    .glossary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .gloss-card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+    .gloss-card h4 { margin: 0 0 5px; font-size: 0.88rem; color: var(--primary); }
+    .gloss-card p { margin: 0; font-size: 0.8rem; color: var(--muted); }
+    .api-list {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      padding: 10px 14px;
+      border-radius: 8px;
+      overflow-x: auto;
+      color: var(--primary);
+    }
+    svg.ico { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      * { transition: none !important; animation: none !important; }
+    }
+    @media (max-width: 640px) {
+      header { padding: 16px; }
+      header h1 { font-size: 1.24rem; }
+      main { padding: 0 12px; }
+      section.card { padding: 14px; }
+      #statusMsg { margin-left: 0; }
+    }
   </style>
 </head>
 <body>
   <header>
-    <h1>ESG-Filtered Pairs Trading: A Cointegration Stability Study</h1>
-    <p>Do same-sector stock pairs with similar ESG risk scores exhibit more stable cointegration and superior risk-adjusted trading performance?</p>
+    <div class="header-inner">
+      <div>
+        <div class="eyebrow">
+          <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+          Quantitative Sustainability &amp; Statistical Arbitrage Research
+        </div>
+        <h1>ESG-Filtered Pairs Trading: Cointegration Stability Study</h1>
+        <p>Empirical evaluation of whether same-sector equity pairs with low Sustainalytics ESG risk dispersion exhibit lower correlation breakdown rates and superior risk-adjusted returns compared to ESG-distant and price-only pairs.</p>
+      </div>
+      <div class="meta-pills" id="headerMeta">
+        <span class="meta-pill">Universe: Loading...</span>
+        <span class="meta-pill">Window: 252d Rolling</span>
+        <span class="meta-pill">Trading Cost: 5 bps / leg</span>
+        <span class="meta-pill">Breakdown Guard: Corr &lt; 0.50</span>
+      </div>
+    </div>
   </header>
 
+  <nav class="section-nav" aria-label="Dashboard sections">
+    <div class="nav-inner">
+      <a class="nav-link" href="#sec-overview">Overview &amp; Pipeline</a>
+      <a class="nav-link" href="#sec-scorecard">Hypothesis Scorecard</a>
+      <a class="nav-link" href="#sec-analytics">Group Analytics</a>
+      <a class="nav-link" href="#sec-pairs">Pair Explorer</a>
+      <a class="nav-link" href="#sec-deepdive">Pair Deep-Dive</a>
+      <a class="nav-link" href="#sec-glossary">Glossary &amp; API</a>
+      <span id="statusMsg">Loading universe...</span>
+    </div>
+  </nav>
+
   <main>
-    <section class="card">
-      <h2>Pipeline Controls & ESG Universe</h2>
+    <section class="card" aria-label="Pipeline controls">
+      <div class="section-head">
+        <h2>
+          <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M1 14h6"/><path d="M9 8h6"/><path d="M17 16h6"/></svg>
+          Backtest Parameters &amp; ESG Universe Controls
+        </h2>
+        <p class="section-lead">Adjust the sector scope, sample dates, rolling correlation window, Z-score thresholds, or winner filter to recompute every KPI card, statistical test, and all 17 charts live.</p>
+      </div>
       <div class="controls">
         <div>
           <label for="sectorSelect">Sector</label>
@@ -178,7 +488,7 @@
           <select id="pairFilterSelect" onchange="runComparison()">
             <option value="all">All Pairs</option>
             <option value="winners">Winning Pairs (Return &gt; 0%)</option>
-            <option value="profitable">Profitable Only (Sharpe ≥ 0.30)</option>
+            <option value="profitable">Profitable Only (Sharpe >= 0.30)</option>
           </select>
         </div>
         <div>
@@ -190,35 +500,186 @@
         <input id="csvFile" type="file" accept=".csv" style="width:auto;" />
         <button class="secondary" onclick="uploadCsv()">Upload CSV</button>
         <button class="secondary" onclick="resetCsv()">Reset Default</button>
-        <span id="statusMsg">Loading universe...</span>
       </div>
     </section>
 
-    <section class="card">
-      <h2>0. Research Hypothesis Scorecard: Does ESG Similarity Improve Stability & Performance?</h2>
+    <section class="card" id="sec-overview">
+      <div class="section-head">
+        <h2>
+          <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          1. Executive Summary, Methodology Pipeline &amp; ESG Risk Profile
+        </h2>
+        <p class="section-lead">At-a-glance answers to the central research question, how pairs are formed and tested causally out-of-sample, and the ESG score dispersion across sectors.</p>
+      </div>
+
+      <div class="hero-grid" id="execKpiStrip"></div>
+
+      <div class="insights-box">
+        <div class="insights-title">
+          <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+          Live Empirical Takeaways (Computed from Active Sample)
+        </div>
+        <ul class="insights-list" id="liveInsights">
+          <li>Running initial backtest across all intra-sector pairs...</li>
+        </ul>
+      </div>
+
+      <div class="pipeline-grid" aria-label="4-step methodology pipeline">
+        <div class="pipe-step">
+          <span class="pipe-num">STEP 01 · UNIVERSE</span>
+          <h4>Intra-Sector ESG Pairing</h4>
+          <p>Stocks within the same GICS-like sector are paired and split at the median absolute Sustainalytics ESG Risk gap into <strong>ESG-Close</strong> and <strong>ESG-Distant</strong> cohorts.</p>
+        </div>
+        <div class="pipe-step">
+          <span class="pipe-num">STEP 02 · STABILITY</span>
+          <h4>252-Day Rolling Correlation</h4>
+          <p>Every 21 trading days, causal 252-day daily return correlation is measured. A <strong>Breakdown</strong> occurs whenever rolling correlation falls below <code>0.50</code>.</p>
+        </div>
+        <div class="pipe-step">
+          <span class="pipe-num">STEP 03 · EXECUTION</span>
+          <h4>Causal Z-Score &amp; Guard</h4>
+          <p>Log-price spread uses trailing 252d OLS beta and 60d Z-score. Positions enter at <code>|Z| >= Entry</code>, exit at <code>|Z| <= Exit</code>, and flatten automatically on correlation breakdown (<code>5 bps/leg</code>).</p>
+        </div>
+        <div class="pipe-step">
+          <span class="pipe-num">STEP 04 · INFERENCE</span>
+          <h4>Welch t-Test &amp; Pearson r</h4>
+          <p>Two-sided Welch t-tests compare ESG-Close vs. ESG-Distant breakdown rates and Sharpe ratios, paired with Pearson correlations against continuous ESG gap.</p>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-card-head">
+          <h3 class="chart-card-title">Chart 1 · Sector ESG Risk Dispersion (Sustainalytics Scores in Active Universe)</h3>
+          <span class="chart-card-tag">Universe Profile</span>
+        </div>
+        <p class="chart-caption">Average Sustainalytics ESG Risk score per sector (lower score indicates lower unmanaged ESG risk). Wide intra-sector dispersion creates natural ESG-Close vs. ESG-Distant contrasts.</p>
+        <div class="chart-canvas-wrap"><canvas id="chartUniverseEsg"></canvas></div>
+      </div>
+    </section>
+
+    <section class="card" id="sec-scorecard">
+      <div class="section-head">
+        <h2>
+          <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg>
+          2. Research Hypothesis Scorecard (H1 Stability &amp; H2 Performance)
+        </h2>
+        <p class="section-lead">Formal validation of <strong>H1</strong> (ESG-Close pairs suffer fewer correlation breakdowns) and <strong>H2</strong> (ESG-Close pairs deliver higher Sharpe ratios and milder drawdowns).</p>
+      </div>
       <div class="kpi-grid" id="hypothesisCards"></div>
       <div class="charts-grid">
-        <div class="chart-box"><canvas id="chartGroupBreakdown"></canvas></div>
-        <div class="chart-box"><canvas id="chartGroupPerf"></canvas></div>
-        <div class="chart-box"><canvas id="chartSectorBreakdown"></canvas></div>
-        <div class="chart-box"><canvas id="chartSectorReturn"></canvas></div>
+        <div class="chart-card">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Chart 2 · Mean Breakdown Rate (%) by Cohort</h3>
+            <span class="chart-card-tag">H1 Core Metric</span>
+          </div>
+          <p class="chart-caption">Share of rolling 252-day windows where return correlation drops below 0.50. Lower bars represent stronger structural regime persistence.</p>
+          <div class="chart-canvas-wrap"><canvas id="chartGroupBreakdown"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Chart 3 · Mean Total Return vs. Max Drawdown by Cohort</h3>
+            <span class="chart-card-tag">H2 Return / Risk</span>
+          </div>
+          <p class="chart-caption">Compares cumulative net return against average peak-to-trough drawdown across ESG-Close, ESG-Distant, and formation-cointegrated Price-Only pairs.</p>
+          <div class="chart-canvas-wrap"><canvas id="chartGroupPerf"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Chart 4 · Breakdown Rate (%) by Sector: Close vs. Distant</h3>
+            <span class="chart-card-tag">Sector Stability</span>
+          </div>
+          <p class="chart-caption">Shows whether ESG alignment reduces regime breakdowns consistently within each individual sector or concentrates in specific industries.</p>
+          <div class="chart-canvas-wrap"><canvas id="chartSectorBreakdown"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Chart 5 · Mean Total Return (%) by Sector: Close vs. Distant</h3>
+            <span class="chart-card-tag">Sector Alpha</span>
+          </div>
+          <p class="chart-caption">Average cumulative trading return after 5 bps/leg transaction costs inside each industry for ESG-Close vs. ESG-Distant cohorts.</p>
+          <div class="chart-canvas-wrap"><canvas id="chartSectorReturn"></canvas></div>
+        </div>
       </div>
     </section>
 
-    <section class="card">
-      <h2>1. Group Comparison & Cross-Pair Analytics: ESG-Close vs ESG-Distant vs Price-Only Baseline</h2>
+    <section class="card" id="sec-analytics">
+      <div class="section-head">
+        <h2>
+          <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/><circle cx="16.5" cy="7.5" r="2.5"/><circle cx="7.5" cy="16.5" r="2.5"/></svg>
+          3. Group Comparison &amp; Cross-Pair Distributions
+        </h2>
+        <p class="section-lead">Distributional breakdown, Sharpe histogram, continuous ESG gap relationships, and top-performing pairs. Circles = ESG-Close, triangles = ESG-Distant.</p>
+      </div>
       <div class="kpi-grid" id="groupCards"></div>
       <div class="stats-bar" id="statsBar">Run comparison to compute Welch t-test significance.</div>
+
       <div class="charts-grid">
-        <div class="chart-box"><canvas id="chartScatterBreakdown"></canvas></div>
-        <div class="chart-box"><canvas id="chartScatterReturn"></canvas></div>
-        <div class="chart-box"><canvas id="chartRiskReturn"></canvas></div>
-        <div class="chart-box"><canvas id="chartTopPairs"></canvas></div>
+        <div class="chart-card">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Chart 6 · Pair Verdict Mix: Profitable vs. Marginal vs. Unprofitable</h3>
+            <span class="chart-card-tag">Win Quality</span>
+          </div>
+          <p class="chart-caption">Count of pairs classified as Profitable (Sharpe &ge; 0.30 &amp; Return &gt; 0%), Marginal (Return &gt; 0%), or Unprofitable in each ESG cohort.</p>
+          <div class="chart-canvas-wrap"><canvas id="chartVerdictMix"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Chart 7 · Sharpe Ratio Distribution Across Pairs</h3>
+            <span class="chart-card-tag">Tail &amp; Skew</span>
+          </div>
+          <p class="chart-caption">Histogram of pair-level Sharpe ratios across five buckets, revealing whether ESG-Close shifts the entire distribution rightward.</p>
+          <div class="chart-canvas-wrap"><canvas id="chartSharpeDist"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Chart 8 · ESG Risk Gap vs. Breakdown Rate (%)</h3>
+            <span class="chart-card-tag">Continuous H1</span>
+          </div>
+          <p class="chart-caption">Each point is one pair: higher ESG gap on the x-axis combined with higher breakdown rate on the y-axis indicates rising structural instability.</p>
+          <div class="chart-canvas-wrap"><canvas id="chartScatterBreakdown"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Chart 9 · ESG Risk Gap vs. Total Return (%)</h3>
+            <span class="chart-card-tag">Continuous H2</span>
+          </div>
+          <p class="chart-caption">Cumulative pair return plotted against ESG score distance, with a dashed 0% breakeven threshold separating net winners from losers.</p>
+          <div class="chart-canvas-wrap"><canvas id="chartScatterReturn"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Chart 10 · Risk-Return Map: Max Drawdown vs. Total Return</h3>
+            <span class="chart-card-tag">Capital Efficiency</span>
+          </div>
+          <p class="chart-caption">Favorable pairs cluster toward the upper-right quadrant (high positive cumulative return paired with shallow drawdown near 0%).</p>
+          <div class="chart-canvas-wrap"><canvas id="chartRiskReturn"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Chart 11 · Top 10 Pairs Ranked by Total Return (%)</h3>
+            <span class="chart-card-tag">Leaderboard</span>
+          </div>
+          <p class="chart-caption">Best-performing pairs in the current filter view, colored emerald for ESG-Close and crimson for ESG-Distant with ESG gap noted in labels.</p>
+          <div class="chart-canvas-wrap"><canvas id="chartTopPairs"></canvas></div>
+        </div>
       </div>
     </section>
 
-    <section class="card">
-      <h2>2. Intra-Sector Pairs (click any pair to inspect rolling cointegration & backtest)</h2>
+    <section class="card" id="sec-pairs">
+      <div class="section-head">
+        <h2>
+          <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/></svg>
+          4. Intra-Sector Pair Explorer
+        </h2>
+        <p class="section-lead">Click any row to inspect its 252-day rolling correlation stability, Z-score triggers, OLS spread, active positions, equity curve, and drawdown below.</p>
+      </div>
+      <div class="table-toolbar">
+        <div class="search-box" style="flex:1; min-width:220px;">
+          <label for="pairSearchInput">Quick Filter Table (ticker, sector, group, verdict)</label>
+          <input id="pairSearchInput" type="search" placeholder="e.g. NEE, Utilities, ESG-Close, Profitable..." oninput="filterPairsTable()" />
+        </div>
+        <span id="tableCountNote" class="mono" style="font-size:0.8rem; color:var(--muted);">Showing 0 pairs</span>
+      </div>
       <div class="table-wrap">
         <table>
           <thead>
@@ -243,23 +704,109 @@
       </div>
     </section>
 
-    <section class="card">
-      <h2>3. Selected Pair Deep-Dive: <span id="selectedPairTitle">—</span></h2>
-      <div class="pair-meta" id="selectedPairMeta">Select a pair above.</div>
+    <section class="card" id="sec-deepdive">
+      <div class="section-head">
+        <h2>
+          <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          5. Selected Pair Deep-Dive: <span id="selectedPairTitle">—</span>
+        </h2>
+        <p class="section-lead">Full causal time-series audit for the selected pair: regime correlation guard, Z-score entries/exits, log-price spread, discrete position trace, cumulative equity, and underwater drawdown.</p>
+      </div>
+
+      <div class="pair-kpi-strip" id="selectedPairKpis">
+        <div class="pair-kpi"><span>Status</span><strong>Select a pair above</strong></div>
+      </div>
+
       <div class="charts-grid">
-        <div class="chart-box"><canvas id="chartPval"></canvas></div>
-        <div class="chart-box"><canvas id="chartZscore"></canvas></div>
-        <div class="chart-box"><canvas id="chartEquity"></canvas></div>
-        <div class="chart-box"><canvas id="chartDrawdown"></canvas></div>
+        <div class="chart-card">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Chart 12 · Rolling 252d Return Correlation</h3>
+            <span class="chart-card-tag">Regime Guard</span>
+          </div>
+          <p class="chart-caption">Whenever the 252-day rolling correlation drops below the red 0.50 cutoff, the breakdown counter rises and trading positions flatten automatically.</p>
+          <div class="chart-canvas-wrap tall"><canvas id="chartPval"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Chart 13 · Causal Spread Z-Score</h3>
+            <span class="chart-card-tag">Trading Signal</span>
+          </div>
+          <p class="chart-caption">60-day rolling normalized log-spread. Dashed amber lines mark +/-Entry thresholds where contrarian mean-reversion trades are opened.</p>
+          <div class="chart-canvas-wrap tall"><canvas id="chartZscore"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Chart 14 · Cumulative Strategy Equity</h3>
+            <span class="chart-card-tag">Net PnL</span>
+          </div>
+          <p class="chart-caption">Compound growth of 1.0 unit of capital after 5 bps per-leg execution costs, starting from day 252 (strictly causal out-of-sample period).</p>
+          <div class="chart-canvas-wrap tall"><canvas id="chartEquity"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Chart 15 · Underwater Drawdown Curve (%)</h3>
+            <span class="chart-card-tag">Downside Risk</span>
+          </div>
+          <p class="chart-caption">Percentage decline from the running historical equity high-water mark, measuring depth and duration of losing episodes.</p>
+          <div class="chart-canvas-wrap tall"><canvas id="chartDrawdown"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Chart 16 · Causal OLS Log-Price Spread</h3>
+            <span class="chart-card-tag">Spread Level</span>
+          </div>
+          <p class="chart-caption">Log-price residual log(P_A) - beta_t * log(P_B) estimated strictly on trailing 252-day windows without lookahead bias.</p>
+          <div class="chart-canvas-wrap tall"><canvas id="chartSpread"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-head">
+            <h3 class="chart-card-title">Chart 17 · Active Strategy Position Trace</h3>
+            <span class="chart-card-tag">Exposure State</span>
+          </div>
+          <p class="chart-caption">Stepped exposure over time: +1 = Long spread (Long A / Short B), 0 = Flat or paused during correlation breakdown, -1 = Short spread.</p>
+          <div class="chart-canvas-wrap tall"><canvas id="chartPosition"></canvas></div>
+        </div>
       </div>
     </section>
 
-    <section class="card">
-      <h2>4. Flask REST API Endpoints</h2>
+    <section class="card" id="sec-glossary">
+      <div class="section-head">
+        <h2>
+          <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+          6. Metric Glossary, Interpretation Guide &amp; REST API
+        </h2>
+        <p class="section-lead">Concise definitions of every statistical indicator used across this study and the live Flask JSON endpoints backing the interface.</p>
+      </div>
+      <div class="glossary-grid">
+        <div class="gloss-card">
+          <h4>Sustainalytics ESG Risk &amp; Gap</h4>
+          <p>Measures unmanaged ESG risk on a 0-50+ scale (lower is safer). Pair <code>ESG Gap = |ESG_A - ESG_B|</code> splits pairs at the sample median into ESG-Close vs. ESG-Distant.</p>
+        </div>
+        <div class="gloss-card">
+          <h4>Rolling Breakdown Rate (&lt; 0.50)</h4>
+          <p>Fraction of 21-day steps where trailing 252-day return correlation drops below 0.50. Quantifies structural relationship instability without relying on unstable p-value jumps.</p>
+        </div>
+        <div class="gloss-card">
+          <h4>Engle-Granger p-value (1-lag)</h4>
+          <p>Residual stationarity test of log(P_A) ~ log(P_B). Values below 0.05 confirm full-sample equilibrium; the formation sub-sample p &lt; 0.05 defines the Price-Only baseline.</p>
+        </div>
+        <div class="gloss-card">
+          <h4>Causal Z-Score &amp; Guard</h4>
+          <p>Spread standardized over trailing 60 trading days. Trades open at |Z| &ge; Entry, take profit when |Z| &le; Exit, and force flat whenever rolling correlation breaches 0.50.</p>
+        </div>
+        <div class="gloss-card">
+          <h4>Sharpe, Return &amp; Verdict</h4>
+          <p>Pairs with annualized Sharpe &ge; 0.30 and Total Return &gt; 0% earn <strong>Profitable</strong>; Return &gt; 0% with Sharpe &lt; 0.30 earns <strong>Marginal</strong>; negative return is <strong>Unprofitable</strong>.</p>
+        </div>
+        <div class="gloss-card">
+          <h4>Welch t-Test &amp; Pearson r</h4>
+          <p>Unequal-variance t-test compares group means (p &lt; 0.05 confirmed, p &le; 0.10 positive trend); Pearson r evaluates linear correlation between ESG gap and pair metrics.</p>
+        </div>
+      </div>
       <div class="api-list">
         GET /api/health &nbsp;|&nbsp;
         GET /api/universe &nbsp;|&nbsp;
-        GET /api/compare?sector=All&amp;start=2018-01-01&amp;end=2025-12-31&amp;window=252&amp;entry_z=2.0&amp;exit_z=0.5 &nbsp;|&nbsp;
+        GET /api/compare?sector=All&amp;start=2018-01-01&amp;end=2026-12-02&amp;window=252&amp;entry_z=2.0&amp;exit_z=0.5&amp;pair_filter=all &nbsp;|&nbsp;
         GET /api/pair?ticker_a=NEE&amp;ticker_b=DUK &nbsp;|&nbsp;
         POST /api/upload-esg (multipart <code>file</code>)
       </div>
@@ -269,17 +816,71 @@
   <script>
     let charts = {};
     let currentPairs = [];
+    let selectedPairKey = null;
+    let universeRows = [];
 
-    const pct = v => v === null || v === undefined ? "—" : (v * 100).toFixed(1) + "%";
-    const num = (v, d = 2) => v === null || v === undefined ? "—" : Number(v).toFixed(d);
+    const C = {
+      primary: "#1E3A5F",
+      secondary: "#2563EB",
+      green: "#059669",
+      greenSoft: "rgba(5, 150, 105, 0.82)",
+      red: "#DC2626",
+      redSoft: "rgba(220, 38, 38, 0.82)",
+      amber: "#D97706",
+      slate: "#64748B",
+      grid: "#E2E8F0"
+    };
+
+    const pct = v => (v === null || v === undefined) ? "—" : (v * 100).toFixed(1) + "%";
+    const num = (v, d = 2) => (v === null || v === undefined) ? "—" : Number(v).toFixed(d);
+    const signedPts = (v, d = 1) => (v === null || v === undefined) ? "—" : (v >= 0 ? "+" : "") + (v * 100).toFixed(d) + " pts";
+    const avgPct = (arr, fn) => arr.length ? +(arr.reduce((s, p) => s + fn(p), 0) / arr.length * 100).toFixed(1) : null;
+
+    if (typeof Chart !== "undefined") {
+      Chart.defaults.font.family = "'Fira Sans', 'Segoe UI', sans-serif";
+      Chart.defaults.color = "#475569";
+    }
 
     function setStatus(msg) {
       document.getElementById("statusMsg").textContent = msg;
     }
 
+    function mkChart(id, config) {
+      if (charts[id]) charts[id].destroy();
+      const canvas = document.getElementById(id);
+      if (!canvas) return;
+      charts[id] = new Chart(canvas.getContext("2d"), config);
+    }
+
+    function destroyCharts(ids) {
+      ids.forEach(id => {
+        if (charts[id]) {
+          charts[id].destroy();
+          delete charts[id];
+        }
+      });
+    }
+
+    function statusBadge(label) {
+      const l = (label || "").toLowerCase();
+      const cls = l.startsWith("confirmed")
+        ? "badge-close"
+        : (l.includes("trend") || l.includes("partially") || l.includes("directional"))
+          ? "badge-marg"
+          : "badge-dist";
+      return `<span class="badge ${cls}">${label || "—"}</span>`;
+    }
+
+    function verdictBadge(v) {
+      const cls = v === "Profitable" ? "badge-close" : (v === "Marginal" ? "badge-marg" : "badge-dist");
+      return `<span class="badge ${cls}">${v || "—"}</span>`;
+    }
+
     async function loadUniverse() {
       const res = await fetch("/api/universe");
       const data = await res.json();
+      universeRows = data.rows || [];
+
       const sel = document.getElementById("sectorSelect");
       const prev = sel.value;
       sel.innerHTML = '<option value="All">All Sectors</option>';
@@ -290,27 +891,127 @@
         sel.appendChild(opt);
       });
       if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+
       const endEl = document.getElementById("endDate");
       if (!endEl.value) endEl.value = data.default_end;
-      setStatus(`${data.rows.length} tickers across ${data.sectors.length} sectors ready.`);
+
+      updateHeaderMeta(universeRows.length, data.sectors.length);
+      renderUniverseEsgChart(universeRows, data.sectors);
+      setStatus(`${universeRows.length} tickers across ${data.sectors.length} sectors ready.`);
     }
 
-    function statusBadge(label) {
-      const l = (label || "").toLowerCase();
-      const cls = (l.startsWith("confirmed"))
-        ? "badge-close"
-        : (l.includes("trend") || l.includes("partially") || l.includes("directional"))
-          ? "badge-marg"
-          : "badge-dist";
-      return `<span class="badge ${cls}">${label || "—"}</span>`;
+    function updateHeaderMeta(nTickers, nSectors) {
+      const startVal = document.getElementById("startDate").value || "2018-01-01";
+      const endVal = document.getElementById("endDate").value || "Latest";
+      const winVal = document.getElementById("windowInput").value || "252";
+      document.getElementById("headerMeta").innerHTML = `
+        <span class="meta-pill">Universe: ${nTickers} Stocks / ${nSectors} Sectors</span>
+        <span class="meta-pill">Sample: ${startVal} to ${endVal}</span>
+        <span class="meta-pill">Rolling Window: ${winVal}d</span>
+        <span class="meta-pill">Costs: 5 bps / leg</span>
+      `;
     }
 
-    function mkChart(id, config) {
-      if (charts[id]) charts[id].destroy();
-      charts[id] = new Chart(document.getElementById(id).getContext("2d"), config);
+    function renderUniverseEsgChart(rows, sectors) {
+      const stats = sectors.map(sec => {
+        const vals = rows.filter(r => r.sector === sec).map(r => Number(r.esg_risk));
+        const mean = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+        const min = vals.length ? Math.min(...vals) : 0;
+        const max = vals.length ? Math.max(...vals) : 0;
+        return { sec, n: vals.length, mean: +mean.toFixed(1), min: +min.toFixed(1), max: +max.toFixed(1) };
+      });
+      mkChart("chartUniverseEsg", {
+        type: "bar",
+        data: {
+          labels: stats.map(s => `${s.sec} (n=${s.n})`),
+          datasets: [{
+            label: "Mean ESG Risk Score",
+            data: stats.map(s => s.mean),
+            backgroundColor: [C.greenSoft, C.secondary, C.amber, C.primary],
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: ctx => {
+                  const s = stats[ctx.dataIndex];
+                  return `Mean: ${s.mean} | Range: ${s.min} to ${s.max} (${s.n} tickers)`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: { grid: { display: false } },
+            y: { beginAtZero: true, grid: { color: C.grid }, title: { display: true, text: "Sustainalytics ESG Risk Score", font: { size: 11 } } }
+          }
+        }
+      });
     }
 
-    const avgPct = (arr, fn) => arr.length ? +(arr.reduce((s, p) => s + fn(p), 0) / arr.length * 100).toFixed(1) : null;
+    function renderExecutiveSummary(data) {
+      const hv = data.hypothesis_verdict;
+      const g = data.groups;
+      const h1 = hv.h1_stability;
+      const h2 = hv.h2_performance;
+      const pairs = data.pairs || [];
+      const winners = pairs.filter(p => p.total_return > 0);
+      const winClose = winners.filter(p => p.esg_group === "ESG-Close").length;
+      const winDist = winners.filter(p => p.esg_group === "ESG-Distant").length;
+      const winShare = pairs.length ? ((winners.length / pairs.length) * 100).toFixed(0) : "0";
+
+      const ovCls = hv.overall === "Confirmed" ? "is-good" : (hv.overall === "Partially Confirmed" ? "is-warn" : "is-bad");
+      const h1Cls = (h1.delta_breakdown_rate !== null && h1.delta_breakdown_rate < 0) ? "is-good" : "is-bad";
+      const h2Cls = (h2.delta_sharpe !== null && h2.delta_sharpe > 0) ? "is-good" : "is-bad";
+
+      document.getElementById("execKpiStrip").innerHTML = `
+        <div class="hero-card ${ovCls}">
+          <div class="hero-label">Overall Research Verdict</div>
+          <div class="hero-value">${hv.overall}</div>
+          <div class="hero-sub">H1: ${h1.status} &bull; H2: ${h2.status}</div>
+        </div>
+        <div class="hero-card ${h1Cls}">
+          <div class="hero-label">H1 · Stability Gap (Close - Distant)</div>
+          <div class="hero-value">${signedPts(h1.delta_breakdown_rate, 2)}</div>
+          <div class="hero-sub">Welch p = ${h1.ttest_p ?? "N/A"} &bull; Negative favors ESG-Close</div>
+        </div>
+        <div class="hero-card ${h2Cls}">
+          <div class="hero-label">H2 · Sharpe Edge (Close - Distant)</div>
+          <div class="hero-value">${h2.delta_sharpe === null ? "—" : (h2.delta_sharpe >= 0 ? "+" : "") + h2.delta_sharpe.toFixed(3)}</div>
+          <div class="hero-sub">Welch p = ${h2.ttest_p ?? "N/A"} &bull; Return gap: ${signedPts(g.esg_close.mean_total_return !== null && g.esg_distant.mean_total_return !== null ? g.esg_close.mean_total_return - g.esg_distant.mean_total_return : null, 1)}</div>
+        </div>
+        <div class="hero-card">
+          <div class="hero-label">Active Winning Pairs (&gt; 0% Return)</div>
+          <div class="hero-value">${winners.length} / ${pairs.length} (${winShare}%)</div>
+          <div class="hero-sub">ESG-Close winners: ${winClose} &bull; ESG-Distant winners: ${winDist}</div>
+        </div>
+      `;
+
+      const bestPair = pairs.length ? [...pairs].sort((a, b) => b.total_return - a.total_return)[0] : null;
+      const lines = [];
+      if (h1.delta_breakdown_rate !== null) {
+        const dir = h1.delta_breakdown_rate < 0 ? "lower" : "higher";
+        lines.push(`<strong>Regime Stability (H1):</strong> ESG-Close pairs show ${Math.abs(h1.delta_breakdown_rate * 100).toFixed(2)} percentage points ${dir} correlation breakdown rate (${pct(g.esg_close.mean_breakdown_rate)} vs. ${pct(g.esg_distant.mean_breakdown_rate)}, Welch p = ${h1.ttest_p ?? "N/A"}).`);
+      } else {
+        lines.push(`<strong>Regime Stability (H1):</strong> Insufficient pairs in one of the ESG cohorts under the current filter.`);
+      }
+      if (h2.delta_sharpe !== null) {
+        const shDir = h2.delta_sharpe >= 0 ? "outperform" : "trail";
+        lines.push(`<strong>Risk-Adjusted Return (H2):</strong> ESG-Close pairs ${shDir} ESG-Distant pairs by ${Math.abs(h2.delta_sharpe).toFixed(3)} Sharpe points (${num(g.esg_close.mean_sharpe, 3)} vs. ${num(g.esg_distant.mean_sharpe, 3)}) with average return of ${pct(g.esg_close.mean_total_return)} vs. ${pct(g.esg_distant.mean_total_return)}.`);
+      } else {
+        lines.push(`<strong>Risk-Adjusted Return (H2):</strong> Not enough paired observations in both cohorts to compute Welch t-test.`);
+      }
+      if (bestPair) {
+        lines.push(`<strong>Top Performer in View:</strong> ${bestPair.pair} (${bestPair.sector}, ${bestPair.esg_group}, ESG gap = ${bestPair.esg_gap}) achieved ${pct(bestPair.total_return)} cumulative return, Sharpe ${bestPair.sharpe.toFixed(2)}, and ${pct(bestPair.breakdown_rate)} breakdown rate.`);
+      } else {
+        lines.push(`<strong>Top Performer:</strong> No pairs match the active filter.`);
+      }
+      document.getElementById("liveInsights").innerHTML = lines.map(t => `<li>${t}</li>`).join("");
+    }
 
     function renderHypothesisDashboard(data) {
       const hv = data.hypothesis_verdict;
@@ -324,14 +1025,14 @@
       document.getElementById("hypothesisCards").innerHTML = `
         <div class="kpi-box">
           <h3><span>H1 · Cointegration Stability</span>${statusBadge(h1.status)}</h3>
-          <div class="kpi-row"><span>Δ Breakdown (Close - Distant)</span><strong>${dBrTxt}</strong></div>
+          <div class="kpi-row"><span>Delta Breakdown (Close - Distant)</span><strong>${dBrTxt}</strong></div>
           <div class="kpi-row"><span>Welch t-test p-value</span><strong>${h1.ttest_p ?? "N/A"}</strong></div>
           <div class="kpi-row"><span>Pearson r (ESG Gap vs Breakdown)</span><strong>${h1.pearson_r ?? "N/A"} (p=${h1.pearson_p ?? "N/A"})</strong></div>
         </div>
         <div class="kpi-box">
           <h3><span>H2 · Risk-Adjusted Performance</span>${statusBadge(h2.status)}</h3>
-          <div class="kpi-row"><span>Δ Mean Sharpe (Close - Distant)</span><strong>${dShTxt}</strong></div>
-          <div class="kpi-row"><span>Δ Max Drawdown (Close - Distant)</span><strong>${dMddTxt}</strong></div>
+          <div class="kpi-row"><span>Delta Mean Sharpe (Close - Distant)</span><strong>${dShTxt}</strong></div>
+          <div class="kpi-row"><span>Delta Max Drawdown (Close - Distant)</span><strong>${dMddTxt}</strong></div>
           <div class="kpi-row"><span>Welch t-test p-value</span><strong>${h2.ttest_p ?? "N/A"}</strong></div>
           <div class="kpi-row"><span>Pearson r (ESG Gap vs Sharpe)</span><strong>${h2.pearson_r ?? "N/A"} (p=${h2.pearson_p ?? "N/A"})</strong></div>
         </div>
@@ -346,7 +1047,7 @@
       const barKeys = ["esg_close", "esg_distant", "price_only"];
       const pctOr0 = (k, field) => g[k][field] === null ? 0 : +(g[k][field] * 100).toFixed(1);
 
-      // Chart 1: Mean Breakdown Rate by Group
+      // Chart 2: Mean Breakdown Rate by Group
       mkChart("chartGroupBreakdown", {
         type: "bar",
         data: {
@@ -354,132 +1055,75 @@
           datasets: [{
             label: "Mean Breakdown Rate (%)",
             data: barKeys.map(k => pctOr0(k, "mean_breakdown_rate")),
-            backgroundColor: ["#1B7F5C", "#B8333A", "#1E2761"]
+            backgroundColor: [C.greenSoft, C.redSoft, C.primary],
+            borderRadius: 6
           }]
         },
         options: {
-          responsive: true, maintainAspectRatio: false,
-          plugins: { title: { display: true, text: "1. Mean Breakdown Rate (%) by Group", color: "#1E2761", font: { size: 12 } }, legend: { display: false } },
-          scales: { y: { min: 0, max: 100, title: { display: true, text: "Breakdown Rate (%)", font: { size: 10 } } } }
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { display: false } },
+            y: { min: 0, max: 100, grid: { color: C.grid }, title: { display: true, text: "Breakdown Rate (%)", font: { size: 11 } } }
+          }
         }
       });
 
-      // Chart 2: Mean Total Return & Mean Max Drawdown by Group
+      // Chart 3: Mean Total Return & Mean Max Drawdown by Group
       mkChart("chartGroupPerf", {
         type: "bar",
         data: {
           labels: barLabels,
           datasets: [
-            { label: "Mean Total Return (%)", data: barKeys.map(k => pctOr0(k, "mean_total_return")), backgroundColor: "#1B7F5C" },
-            { label: "Mean Max Drawdown (%)", data: barKeys.map(k => pctOr0(k, "mean_max_drawdown")), backgroundColor: "#B8333A" }
+            { label: "Mean Total Return (%)", data: barKeys.map(k => pctOr0(k, "mean_total_return")), backgroundColor: C.greenSoft, borderRadius: 4 },
+            { label: "Mean Max Drawdown (%)", data: barKeys.map(k => pctOr0(k, "mean_max_drawdown")), backgroundColor: C.redSoft, borderRadius: 4 }
           ]
         },
         options: {
-          responsive: true, maintainAspectRatio: false,
-          plugins: { title: { display: true, text: "2. Mean Total Return vs. Max Drawdown (%) by Group", color: "#1E2761", font: { size: 12 } }, legend: { labels: { boxWidth: 10, font: { size: 10 } } } },
-          scales: { y: { title: { display: true, text: "Percentage (%)", font: { size: 10 } } } }
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { boxWidth: 12, font: { size: 11 } } } },
+          scales: {
+            x: { grid: { display: false } },
+            y: { grid: { color: C.grid }, title: { display: true, text: "Percentage (%)", font: { size: 11 } } }
+          }
         }
       });
 
       const sectors = [...new Set(data.pairs.map(p => p.sector))];
-      const sectorSeries = (metric, lblClose, lblDist) => [
-        { label: lblClose, backgroundColor: "#1B7F5C", data: sectors.map(sec => avgPct(data.pairs.filter(p => p.sector === sec && p.esg_group === "ESG-Close"), p => p[metric])) },
-        { label: lblDist, backgroundColor: "#B8333A", data: sectors.map(sec => avgPct(data.pairs.filter(p => p.sector === sec && p.esg_group === "ESG-Distant"), p => p[metric])) }
+      const sectorSeries = (metric) => [
+        { label: "ESG-Close", backgroundColor: C.greenSoft, borderRadius: 4, data: sectors.map(sec => avgPct(data.pairs.filter(p => p.sector === sec && p.esg_group === "ESG-Close"), p => p[metric])) },
+        { label: "ESG-Distant", backgroundColor: C.redSoft, borderRadius: 4, data: sectors.map(sec => avgPct(data.pairs.filter(p => p.sector === sec && p.esg_group === "ESG-Distant"), p => p[metric])) }
       ];
 
-      // Chart 3: Sector Breakdown Rate (ESG-Close vs ESG-Distant)
+      // Chart 4: Sector Breakdown Rate
       mkChart("chartSectorBreakdown", {
         type: "bar",
-        data: { labels: sectors, datasets: sectorSeries("breakdown_rate", "ESG-Close", "ESG-Distant") },
+        data: { labels: sectors, datasets: sectorSeries("breakdown_rate") },
         options: {
-          responsive: true, maintainAspectRatio: false,
-          plugins: { title: { display: true, text: "3. Mean Breakdown Rate (%) by Sector", color: "#1E2761", font: { size: 12 } }, legend: { labels: { boxWidth: 10, font: { size: 10 } } } },
-          scales: { y: { min: 0, max: 100, title: { display: true, text: "Breakdown Rate (%)", font: { size: 10 } } } }
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { boxWidth: 12, font: { size: 11 } } } },
+          scales: {
+            x: { grid: { display: false } },
+            y: { min: 0, max: 100, grid: { color: C.grid }, title: { display: true, text: "Breakdown Rate (%)", font: { size: 11 } } }
+          }
         }
       });
 
-      // Chart 4: Sector Total Return (ESG-Close vs ESG-Distant)
+      // Chart 5: Sector Total Return
       mkChart("chartSectorReturn", {
         type: "bar",
-        data: { labels: sectors, datasets: sectorSeries("total_return", "ESG-Close", "ESG-Distant") },
+        data: { labels: sectors, datasets: sectorSeries("total_return") },
         options: {
-          responsive: true, maintainAspectRatio: false,
-          plugins: { title: { display: true, text: "4. Mean Total Return (%) by Sector", color: "#1E2761", font: { size: 12 } }, legend: { labels: { boxWidth: 10, font: { size: 10 } } } },
-          scales: { y: { title: { display: true, text: "Total Return (%)", font: { size: 10 } } } }
-        }
-      });
-    }
-
-    function renderAnalyticsCharts(pairs) {
-      const toPts = (grp, xFn, yFn) => pairs
-        .filter(p => p.esg_group === grp)
-        .map(p => ({ x: xFn(p), y: yFn(p), pair: p.pair, gap: p.esg_gap, sh: p.sharpe, corr: p.corr, ret: p.total_return, br: p.breakdown_rate, v: p.verdict }));
-
-      const scatterTip = {
-        callbacks: {
-          label: ctx => {
-            const d = ctx.raw;
-            return `${d.pair}: ESG gap=${d.gap}, Breakdown=${pct(d.br)}, Ret=${pct(d.ret)}, Sharpe=${d.sh.toFixed(2)} (${d.v})`;
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { boxWidth: 12, font: { size: 11 } } } },
+          scales: {
+            x: { grid: { display: false } },
+            y: { grid: { color: C.grid }, title: { display: true, text: "Total Return (%)", font: { size: 11 } } }
           }
-        }
-      };
-
-      const mkScatter = (id, title, xTitle, yTitle, xFn, yFn, yMax = null, zeroLine = false) => {
-        const datasets = [
-          { label: "ESG-Close", data: toPts("ESG-Close", xFn, yFn), backgroundColor: "rgba(27, 127, 92, 0.8)", pointRadius: 5 },
-          { label: "ESG-Distant", data: toPts("ESG-Distant", xFn, yFn), backgroundColor: "rgba(184, 51, 58, 0.8)", pointRadius: 5 }
-        ];
-        if (zeroLine && pairs.length) {
-          const xs = pairs.map(xFn);
-          datasets.push({
-            type: "line", label: "0% Breakeven",
-            data: [{ x: Math.min(...xs), y: 0 }, { x: Math.max(...xs), y: 0 }],
-            borderColor: "#888", borderDash: [5, 5], borderWidth: 1.2, pointRadius: 0
-          });
-        }
-        mkChart(id, {
-          type: "scatter",
-          data: { datasets },
-          options: {
-            responsive: true, maintainAspectRatio: false,
-            plugins: { title: { display: true, text: title, color: "#1E2761", font: { size: 12 } }, legend: { labels: { boxWidth: 10, font: { size: 10 } } }, tooltip: scatterTip },
-            scales: {
-              x: { title: { display: true, text: xTitle, font: { size: 10 } } },
-              y: Object.assign({ title: { display: true, text: yTitle, font: { size: 10 } } }, yMax !== null ? { max: yMax } : {})
-            }
-          }
-        });
-      };
-
-      // Chart 5: ESG Gap vs Breakdown Rate (%)
-      mkScatter("chartScatterBreakdown", "5. ESG Risk Gap vs. Breakdown Rate (1 dot = 1 pair)", "ESG Risk Gap (pts)", "Breakdown Rate (%)", p => p.esg_gap, p => +(p.breakdown_rate * 100).toFixed(1), 102);
-
-      // Chart 6: ESG Gap vs Total Return (%)
-      mkScatter("chartScatterReturn", "6. ESG Risk Gap vs. Total Return (%)", "ESG Risk Gap (pts)", "Total Return (%)", p => p.esg_gap, p => +(p.total_return * 100).toFixed(1), null, true);
-
-      // Chart 7: Max Drawdown (%) vs Total Return (%)
-      mkScatter("chartRiskReturn", "7. Risk-Return Profile: Max Drawdown vs. Total Return", "Max Drawdown (%)", "Total Return (%)", p => +(p.max_drawdown * 100).toFixed(1), p => +(p.total_return * 100).toFixed(1));
-
-      // Chart 8: Top 10 Pairs by Total Return (%)
-      const top10 = [...pairs].sort((a, b) => b.total_return - a.total_return).slice(0, 10);
-      mkChart("chartTopPairs", {
-        type: "bar",
-        data: {
-          labels: top10.map(p => `${p.pair} (gap ${p.esg_gap})`),
-          datasets: [{
-            label: "Total Return (%)",
-            data: top10.map(p => +(p.total_return * 100).toFixed(1)),
-            backgroundColor: top10.map(p => p.esg_group === "ESG-Close" ? "#1B7F5C" : "#B8333A")
-          }]
-        },
-        options: {
-          indexAxis: "y",
-          responsive: true, maintainAspectRatio: false,
-          plugins: {
-            title: { display: true, text: "8. Top 10 Pairs by Total Return (Green=Close, Red=Distant)", color: "#1E2761", font: { size: 12 } },
-            legend: { display: false }
-          },
-          scales: { x: { title: { display: true, text: "Total Return (%)", font: { size: 10 } } } }
         }
       });
     }
@@ -492,10 +1136,10 @@
       ];
       document.getElementById("groupCards").innerHTML = defs.map(([key, title]) => {
         const g = groups[key];
-        const vBadge = g.verdict ? `<span class="badge ${g.verdict === 'Profitable' ? 'badge-close' : 'badge-dist'}">${g.verdict}</span>` : "—";
+        const vBadge = g.verdict ? `<span class="badge ${g.verdict === "Profitable" ? "badge-close" : "badge-dist"}">${g.verdict}</span>` : "—";
         return `
           <div class="kpi-box">
-            <h3><span>${title}</span><span>n=${g.count}</span></h3>
+            <h3><span>${title}</span><span class="mono">n=${g.count}</span></h3>
             <div class="kpi-row"><span>Mean ESG Gap</span><strong>${num(g.mean_esg_gap)}</strong></div>
             <div class="kpi-row"><span>Mean Return Corr</span><strong>${num(g.mean_corr)}</strong></div>
             <div class="kpi-row"><span>Mean Breakdown Rate</span><strong>${pct(g.mean_breakdown_rate)}</strong></div>
@@ -508,34 +1152,184 @@
       }).join("");
     }
 
-    function verdictBadge(v) {
-      const cls = v === "Profitable" ? "badge-close" : (v === "Marginal" ? "badge-marg" : "badge-dist");
-      return `<span class="badge ${cls}">${v}</span>`;
+    function renderAnalyticsCharts(pairs) {
+      // Chart 6: Verdict Mix
+      const verdicts = ["Profitable", "Marginal", "Unprofitable"];
+      const countVerdict = (grp, v) => pairs.filter(p => p.esg_group === grp && p.verdict === v).length;
+      mkChart("chartVerdictMix", {
+        type: "bar",
+        data: {
+          labels: verdicts,
+          datasets: [
+            { label: "ESG-Close", data: verdicts.map(v => countVerdict("ESG-Close", v)), backgroundColor: C.greenSoft, borderRadius: 4 },
+            { label: "ESG-Distant", data: verdicts.map(v => countVerdict("ESG-Distant", v)), backgroundColor: C.redSoft, borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { boxWidth: 12, font: { size: 11 } } } },
+          scales: {
+            x: { grid: { display: false } },
+            y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: C.grid }, title: { display: true, text: "Number of Pairs", font: { size: 11 } } }
+          }
+        }
+      });
+
+      // Chart 7: Sharpe Ratio Histogram
+      const bins = [
+        { label: "< -0.2", test: s => s < -0.2 },
+        { label: "-0.2 to 0", test: s => s >= -0.2 && s < 0 },
+        { label: "0 to 0.3", test: s => s >= 0 && s < 0.3 },
+        { label: "0.3 to 0.6", test: s => s >= 0.3 && s < 0.6 },
+        { label: ">= 0.6", test: s => s >= 0.6 }
+      ];
+      const binCounts = grp => bins.map(b => pairs.filter(p => p.esg_group === grp && b.test(p.sharpe)).length);
+      mkChart("chartSharpeDist", {
+        type: "bar",
+        data: {
+          labels: bins.map(b => b.label),
+          datasets: [
+            { label: "ESG-Close", data: binCounts("ESG-Close"), backgroundColor: C.greenSoft, borderRadius: 4 },
+            { label: "ESG-Distant", data: binCounts("ESG-Distant"), backgroundColor: C.redSoft, borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { boxWidth: 12, font: { size: 11 } } } },
+          scales: {
+            x: { grid: { display: false } },
+            y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: C.grid }, title: { display: true, text: "Pair Count", font: { size: 11 } } }
+          }
+        }
+      });
+
+      const toPts = (grp, xFn, yFn) => pairs
+        .filter(p => p.esg_group === grp)
+        .map(p => ({ x: xFn(p), y: yFn(p), pair: p.pair, gap: p.esg_gap, sh: p.sharpe, ret: p.total_return, br: p.breakdown_rate, v: p.verdict }));
+
+      const scatterTip = {
+        callbacks: {
+          label: ctx => {
+            const d = ctx.raw;
+            return `${d.pair}: ESG gap=${d.gap}, Breakdown=${pct(d.br)}, Ret=${pct(d.ret)}, Sharpe=${d.sh.toFixed(2)} (${d.v})`;
+          }
+        }
+      };
+
+      const mkScatter = (id, xTitle, yTitle, xFn, yFn, yMax = null, zeroLine = false) => {
+        const datasets = [
+          { label: "ESG-Close (circle)", data: toPts("ESG-Close", xFn, yFn), backgroundColor: C.greenSoft, borderColor: C.green, pointStyle: "circle", pointRadius: 5.5 },
+          { label: "ESG-Distant (triangle)", data: toPts("ESG-Distant", xFn, yFn), backgroundColor: C.redSoft, borderColor: C.red, pointStyle: "triangle", pointRadius: 6 }
+        ];
+        if (zeroLine && pairs.length) {
+          const xs = pairs.map(xFn);
+          datasets.push({
+            type: "line",
+            label: "0% Breakeven",
+            data: [{ x: Math.min(...xs), y: 0 }, { x: Math.max(...xs), y: 0 }],
+            borderColor: C.slate,
+            borderDash: [5, 5],
+            borderWidth: 1.3,
+            pointRadius: 0
+          });
+        }
+        mkChart(id, {
+          type: "scatter",
+          data: { datasets },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { usePointStyle: true, boxWidth: 10, font: { size: 11 } } }, tooltip: scatterTip },
+            scales: {
+              x: { grid: { color: C.grid }, title: { display: true, text: xTitle, font: { size: 11 } } },
+              y: Object.assign({ grid: { color: C.grid }, title: { display: true, text: yTitle, font: { size: 11 } } }, yMax !== null ? { min: 0, max: yMax } : {})
+            }
+          }
+        });
+      };
+
+      // Chart 8: ESG Gap vs Breakdown Rate (%)
+      mkScatter("chartScatterBreakdown", "ESG Risk Gap (pts)", "Breakdown Rate (%)", p => p.esg_gap, p => +(p.breakdown_rate * 100).toFixed(1), 102);
+
+      // Chart 9: ESG Gap vs Total Return (%)
+      mkScatter("chartScatterReturn", "ESG Risk Gap (pts)", "Total Return (%)", p => p.esg_gap, p => +(p.total_return * 100).toFixed(1), null, true);
+
+      // Chart 10: Risk-Return Map (Max Drawdown vs Total Return)
+      mkScatter("chartRiskReturn", "Max Drawdown (%)", "Total Return (%)", p => +(p.max_drawdown * 100).toFixed(1), p => +(p.total_return * 100).toFixed(1));
+
+      // Chart 11: Top 10 Pairs by Total Return (%)
+      const top10 = [...pairs].sort((a, b) => b.total_return - a.total_return).slice(0, 10);
+      mkChart("chartTopPairs", {
+        type: "bar",
+        data: {
+          labels: top10.map(p => `${p.pair} (gap ${p.esg_gap})`),
+          datasets: [{
+            label: "Total Return (%)",
+            data: top10.map(p => +(p.total_return * 100).toFixed(1)),
+            backgroundColor: top10.map(p => p.esg_group === "ESG-Close" ? C.greenSoft : C.redSoft),
+            borderRadius: 4
+          }]
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { color: C.grid }, title: { display: true, text: "Total Return (%)", font: { size: 11 } } },
+            y: { grid: { display: false } }
+          }
+        }
+      });
     }
 
     function renderPairsTable(pairs) {
-      currentPairs = pairs;
       const body = document.getElementById("pairsBody");
-      body.innerHTML = pairs.map((p, idx) => `
-        <tr onclick="selectPair('${p.ticker_a}', '${p.ticker_b}', ${idx})" id="row-${idx}">
-          <td><strong>${p.pair}</strong></td>
-          <td>${p.sector}</td>
-          <td>${p.esg_a} / ${p.esg_b}</td>
-          <td>${p.esg_gap}</td>
-          <td><span class="badge ${p.esg_group === 'ESG-Close' ? 'badge-close' : 'badge-dist'}">${p.esg_group}</span></td>
-          <td>${p.corr.toFixed(2)}</td>
-          <td>${p.eg_pvalue.toFixed(4)}</td>
-          <td>${pct(p.breakdown_rate)}</td>
-          <td>${pct(p.total_return)}</td>
-          <td>${p.sharpe.toFixed(2)}</td>
-          <td>${pct(p.max_drawdown)}</td>
-          <td>${pct(p.win_rate)}</td>
-          <td>${verdictBadge(p.verdict)}</td>
-        </tr>`).join("");
+      document.getElementById("tableCountNote").textContent = `Showing ${pairs.length} pairs`;
+      if (!pairs.length) {
+        body.innerHTML = '<tr><td colspan="13" style="text-align:center;color:var(--muted);padding:18px;">No pairs match the current filter criteria.</td></tr>';
+        return;
+      }
+      body.innerHTML = pairs.map(p => {
+        const key = `${p.ticker_a}-${p.ticker_b}`;
+        const active = key === selectedPairKey ? 'class="active-row"' : "";
+        return `
+          <tr ${active} data-key="${key}" onclick="selectPair('${p.ticker_a}', '${p.ticker_b}')">
+            <td><strong>${p.pair}</strong></td>
+            <td>${p.sector}</td>
+            <td class="num">${p.esg_a} / ${p.esg_b}</td>
+            <td class="num">${p.esg_gap}</td>
+            <td><span class="badge ${p.esg_group === "ESG-Close" ? "badge-close" : "badge-dist"}">${p.esg_group}</span></td>
+            <td class="num">${p.corr.toFixed(2)}</td>
+            <td class="num">${p.eg_pvalue.toFixed(4)}</td>
+            <td class="num">${pct(p.breakdown_rate)}</td>
+            <td class="num">${pct(p.total_return)}</td>
+            <td class="num">${p.sharpe.toFixed(2)}</td>
+            <td class="num">${pct(p.max_drawdown)}</td>
+            <td class="num">${pct(p.win_rate)}</td>
+            <td>${verdictBadge(p.verdict)}</td>
+          </tr>`;
+      }).join("");
+    }
+
+    function filterPairsTable() {
+      const q = (document.getElementById("pairSearchInput").value || "").trim().toLowerCase();
+      if (!q) { renderPairsTable(currentPairs); return; }
+      const filtered = currentPairs.filter(p =>
+        p.pair.toLowerCase().includes(q) ||
+        p.sector.toLowerCase().includes(q) ||
+        p.esg_group.toLowerCase().includes(q) ||
+        p.verdict.toLowerCase().includes(q)
+      );
+      renderPairsTable(filtered);
     }
 
     async function runComparison() {
       setStatus("Running rolling cointegration & backtest...");
+      updateHeaderMeta(universeRows.length || 28, document.getElementById("sectorSelect").options.length - 1 || 4);
+
       const params = new URLSearchParams({
         sector: document.getElementById("sectorSelect").value,
         start: document.getElementById("startDate").value,
@@ -550,34 +1344,39 @@
       const data = await res.json();
       if (!res.ok) { setStatus("Error: " + data.error); return; }
 
+      currentPairs = data.pairs || [];
+      renderExecutiveSummary(data);
       renderHypothesisDashboard(data);
       renderGroupCards(data.groups, data.params.esg_threshold);
-      renderAnalyticsCharts(data.pairs);
-      renderPairsTable(data.pairs);
+      renderAnalyticsCharts(currentPairs);
 
       const tBr = data.stats_tests.breakdown_rate_ttest;
       const tSh = data.stats_tests.sharpe_ttest;
       const nClose = data.groups.esg_close.count;
       const nDist = data.groups.esg_distant.count;
-      const totalAll = data.params.total_universe_pairs || data.pairs.length;
+      const totalAll = data.params.total_universe_pairs || currentPairs.length;
       document.getElementById("statsBar").innerHTML =
         `<strong>Welch t-test (ESG-Close vs ESG-Distant):</strong> ` +
-        `Breakdown Rate p = <b>${tBr.p_value ?? "N/A"}</b> | ` +
-        `Sharpe Ratio p = <b>${tSh.p_value ?? "N/A"}</b> | ` +
-        `Showing <b>${data.pairs.length}/${totalAll}</b> pairs (ESG-Close: ${nClose} vs ESG-Distant: ${nDist}, cutoff = ${data.params.esg_threshold} pts)`;
+        `Breakdown Rate p = <b class="mono">${tBr.p_value ?? "N/A"}</b> | ` +
+        `Sharpe Ratio p = <b class="mono">${tSh.p_value ?? "N/A"}</b> | ` +
+        `Showing <b class="mono">${currentPairs.length}/${totalAll}</b> pairs (ESG-Close: ${nClose} vs ESG-Distant: ${nDist}, cutoff = ${data.params.esg_threshold} pts)`;
 
-      setStatus(`Showing ${data.pairs.length}/${totalAll} pairs.`);
-      if (data.pairs.length > 0) {
-        await selectPair(data.pairs[0].ticker_a, data.pairs[0].ticker_b, 0);
+      setStatus(`Showing ${currentPairs.length}/${totalAll} pairs.`);
+      if (currentPairs.length > 0) {
+        const keep = currentPairs.find(p => `${p.ticker_a}-${p.ticker_b}` === selectedPairKey) || currentPairs[0];
+        selectedPairKey = `${keep.ticker_a}-${keep.ticker_b}`;
+        filterPairsTable();
+        await selectPair(keep.ticker_a, keep.ticker_b);
       } else {
+        selectedPairKey = null;
+        filterPairsTable();
         document.getElementById("selectedPairTitle").textContent = "—";
-        document.getElementById("selectedPairMeta").textContent = "No pairs match this filter.";
+        document.getElementById("selectedPairKpis").innerHTML = '<div class="pair-kpi"><span>No Pair Selected</span><strong>No pairs match this filter.</strong></div>';
+        destroyCharts(["chartPval", "chartZscore", "chartEquity", "chartDrawdown", "chartSpread", "chartPosition"]);
       }
     }
 
-    function drawLineChart(canvasId, title, labels, datasets, yRef = null) {
-      if (charts[canvasId]) charts[canvasId].destroy();
-      const ctx = document.getElementById(canvasId).getContext("2d");
+    function drawLineChart(canvasId, labels, datasets, yRef = null, yLabel = "") {
       if (yRef !== null) {
         yRef.forEach(([val, label, color]) => {
           datasets.push({
@@ -590,28 +1389,26 @@
           });
         });
       }
-      charts[canvasId] = new Chart(ctx, {
+      mkChart(canvasId, {
         type: "line",
         data: { labels, datasets },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          plugins: {
-            title: { display: true, text: title, color: "#1E2761", font: { size: 12 } },
-            legend: { labels: { boxWidth: 10, font: { size: 10 } } }
-          },
+          plugins: { legend: { labels: { boxWidth: 11, font: { size: 11 } } } },
           scales: {
-            x: { ticks: { maxTicksLimit: 6, font: { size: 10 } } },
-            y: { ticks: { font: { size: 10 } } }
+            x: { ticks: { maxTicksLimit: 6, font: { size: 10 } }, grid: { display: false } },
+            y: Object.assign({ ticks: { font: { size: 10 } }, grid: { color: C.grid } }, yLabel ? { title: { display: true, text: yLabel, font: { size: 11 } } } : {})
           }
         }
       });
     }
 
-    async function selectPair(ta, tb, idx) {
-      document.querySelectorAll("#pairsBody tr").forEach(tr => tr.classList.remove("active-row"));
-      const row = document.getElementById(`row-${idx}`);
-      if (row) row.classList.add("active-row");
+    async function selectPair(ta, tb) {
+      selectedPairKey = `${ta}-${tb}`;
+      document.querySelectorAll("#pairsBody tr").forEach(tr => {
+        tr.classList.toggle("active-row", tr.dataset.key === selectedPairKey);
+      });
 
       const params = new URLSearchParams({
         ticker_a: ta,
@@ -628,36 +1425,45 @@
 
       const s = data.summary;
       document.getElementById("selectedPairTitle").textContent = `${data.pair} (ESG Gap: ${data.esg_gap ?? "N/A"})`;
-      document.getElementById("selectedPairMeta").textContent =
-        `Corr=${s.corr.toFixed(2)} | EG p-val=${s.eg_pvalue} | ` +
-        `Breakdown=${pct(s.breakdown_rate)} | Sharpe=${s.sharpe.toFixed(2)} | ` +
-        `Total Return=${pct(s.total_return)} | Max DD=${pct(s.max_drawdown)} | Trades=${s.num_trades} | Verdict=${s.verdict}`;
+      document.getElementById("selectedPairKpis").innerHTML = `
+        <div class="pair-kpi"><span>ESG Scores / Gap</span><strong>${data.esg_a ?? "—"} / ${data.esg_b ?? "—"} (&Delta; ${data.esg_gap ?? "—"})</strong></div>
+        <div class="pair-kpi"><span>Return Corr / EG p-val</span><strong>${s.corr.toFixed(2)} / ${s.eg_pvalue}</strong></div>
+        <div class="pair-kpi"><span>Breakdown Rate</span><strong>${pct(s.breakdown_rate)}</strong></div>
+        <div class="pair-kpi"><span>Total Return</span><strong>${pct(s.total_return)}</strong></div>
+        <div class="pair-kpi"><span>Sharpe / Max DD</span><strong>${s.sharpe.toFixed(2)} / ${pct(s.max_drawdown)}</strong></div>
+        <div class="pair-kpi"><span>Trades / Verdict</span><strong>${s.num_trades} &nbsp;${verdictBadge(s.verdict)}</strong></div>
+      `;
 
+      // Chart 12: Rolling 252d Return Correlation
       const th = data.rolling.threshold ?? 0.5;
       drawLineChart(
         "chartPval",
-        `9. Rolling 252d Return Correlation (Breakdown < ${th})`,
         data.rolling.dates,
-        [{ label: "Rolling Corr", data: data.rolling.correlations, borderColor: "#1E2761", borderWidth: 1.8, pointRadius: 1.5 }],
-        [[th, `Cutoff = ${th}`, "#B8333A"]]
+        [{ label: "Rolling 252d Corr", data: data.rolling.correlations, borderColor: C.primary, borderWidth: 1.9, pointRadius: 1.5 }],
+        [[th, `Cutoff = ${th}`, C.red]],
+        "Correlation"
       );
 
+      // Chart 13: Causal Spread Z-Score
       const ez = parseFloat(document.getElementById("entryZInput").value);
       drawLineChart(
         "chartZscore",
-        "10. Causal Spread Z-Score",
         data.series.dates,
-        [{ label: "Z-score", data: data.series.zscore, borderColor: "#2B3A82", borderWidth: 1.2, pointRadius: 0 }],
-        [[ez, "+Entry", "#C9A227"], [-ez, "-Entry", "#C9A227"], [0, "Mean", "#888"]]
+        [{ label: "Spread Z-score", data: data.series.zscore, borderColor: C.secondary, borderWidth: 1.2, pointRadius: 0 }],
+        [[ez, "+Entry", C.amber], [-ez, "-Entry", C.amber], [0, "Mean (0)", C.slate]],
+        "Z-Score (sd)"
       );
 
+      // Chart 14: Cumulative Strategy Equity
       drawLineChart(
         "chartEquity",
-        "11. Cumulative Strategy Equity (1.0 = Start)",
         data.series.dates,
-        [{ label: "Equity", data: data.series.equity, borderColor: "#1B7F5C", borderWidth: 1.8, pointRadius: 0 }]
+        [{ label: "Equity (Start = 1.0)", data: data.series.equity, borderColor: C.green, backgroundColor: "rgba(5, 150, 105, 0.10)", fill: true, borderWidth: 1.8, pointRadius: 0 }],
+        [[1.0, "1.0 Start", C.slate]],
+        "Equity Multiple"
       );
 
+      // Chart 15: Underwater Drawdown Curve (%)
       let peak = 1;
       const ddPct = data.series.equity.map(eq => {
         if (eq > peak) peak = eq;
@@ -665,10 +1471,28 @@
       });
       drawLineChart(
         "chartDrawdown",
-        "12. Underwater Drawdown Curve (%)",
         data.series.dates,
-        [{ label: "Drawdown (%)", data: ddPct, borderColor: "#B8333A", backgroundColor: "rgba(184, 51, 58, 0.16)", fill: true, borderWidth: 1.4, pointRadius: 0 }],
-        [[0, "0% Peak", "#888"]]
+        [{ label: "Drawdown (%)", data: ddPct, borderColor: C.red, backgroundColor: "rgba(220, 38, 38, 0.16)", fill: true, borderWidth: 1.4, pointRadius: 0 }],
+        [[0, "0% High-Water", C.slate]],
+        "Drawdown (%)"
+      );
+
+      // Chart 16: Causal OLS Log-Price Spread
+      drawLineChart(
+        "chartSpread",
+        data.series.dates,
+        [{ label: "OLS Log Spread", data: data.series.spread, borderColor: C.primary, borderWidth: 1.3, pointRadius: 0 }],
+        null,
+        "Log Spread"
+      );
+
+      // Chart 17: Active Strategy Position Trace
+      drawLineChart(
+        "chartPosition",
+        data.series.dates,
+        [{ label: "Position (+1 / 0 / -1)", data: data.series.position, borderColor: C.amber, backgroundColor: "rgba(217, 119, 6, 0.12)", fill: true, stepped: true, borderWidth: 1.5, pointRadius: 0 }],
+        [[0, "Flat (0)", C.slate]],
+        "Exposure"
       );
     }
 
