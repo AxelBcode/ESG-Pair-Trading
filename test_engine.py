@@ -87,7 +87,7 @@ def test_real_data_and_api():
     pair_json = r_pair.get_json()
     assert np.isfinite(pair_json["summary"]["sharpe"])
     assert np.isfinite(pair_json["summary"]["corr"])
-    assert pair_json["summary"]["verdict"] in {"Rentable", "Marginal", "Non rentable"}
+    assert pair_json["summary"]["verdict"] in {"Profitable", "Marginal", "Unprofitable"}
     assert "johansen_coint" not in pair_json["summary"]
     assert len(pair_json["rolling"]["correlations"]) > 5
 
@@ -97,6 +97,11 @@ def test_real_data_and_api():
     assert len(win_json["pairs"]) > 0
     assert all(p["total_return"] > 0 for p in win_json["pairs"])
     assert win_json["groups"]["esg_close"]["count"] + win_json["groups"]["esg_distant"]["count"] == len(win_json["pairs"])
+
+    r_prof = client.get("/api/compare?sector=All&pair_filter=profitable")
+    assert r_prof.status_code == 200
+    prof_json = r_prof.get_json()
+    assert all(p["verdict"] == "Profitable" and p["sharpe"] >= 0.30 for p in prof_json["pairs"])
 
     # Upload valid & invalid CSV
     bad = client.post("/api/upload-esg", data={"file": (io.BytesIO(b"bad,col\n1,2\n"), "bad.csv")})

@@ -127,10 +127,8 @@
     tbody tr { cursor: pointer; }
     tbody tr:hover { background: #F0F4FC; }
     tbody tr.active-row { background: #E4ECFB; font-weight: 600; }
-    .charts-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
-    @media (min-width: 960px) { .charts-grid { grid-template-columns: repeat(3, 1fr); } }
-    .charts-two { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 14px; }
-    @media (min-width: 960px) { .charts-two { grid-template-columns: 1fr 1fr; } }
+    .charts-grid { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 14px; }
+    @media (min-width: 960px) { .charts-grid { grid-template-columns: repeat(2, 1fr); } }
     .chart-box { background: #FAFBFD; border: 1px solid var(--border); border-radius: 8px; padding: 10px; height: 290px; }
     .pair-meta { font-size: 0.88rem; color: var(--muted); margin-bottom: 10px; }
     .api-list { font-family: Consolas, monospace; font-size: 0.82rem; background: #F4F6FB; padding: 10px 14px; border-radius: 6px; overflow-x: auto; }
@@ -180,7 +178,7 @@
           <select id="pairFilterSelect" onchange="runComparison()">
             <option value="all">All Pairs</option>
             <option value="winners">Winning Pairs (Return &gt; 0%)</option>
-            <option value="profitable">Rentable Only (Sharpe ≥ 0.30)</option>
+            <option value="profitable">Profitable Only (Sharpe ≥ 0.30)</option>
           </select>
         </div>
         <div>
@@ -197,18 +195,26 @@
     </section>
 
     <section class="card">
-      <h2>0. Problematic Scorecard: Does ESG Similarity Improve Stability & Performance?</h2>
+      <h2>0. Research Hypothesis Scorecard: Does ESG Similarity Improve Stability & Performance?</h2>
       <div class="kpi-grid" id="hypothesisCards"></div>
-      <div class="charts-two">
-        <div class="chart-box"><canvas id="chartGroupBar"></canvas></div>
-        <div class="chart-box"><canvas id="chartScatterEsg"></canvas></div>
+      <div class="charts-grid">
+        <div class="chart-box"><canvas id="chartGroupBreakdown"></canvas></div>
+        <div class="chart-box"><canvas id="chartGroupPerf"></canvas></div>
+        <div class="chart-box"><canvas id="chartSectorBreakdown"></canvas></div>
+        <div class="chart-box"><canvas id="chartSectorReturn"></canvas></div>
       </div>
     </section>
 
     <section class="card">
-      <h2>1. Group Comparison: ESG-Close vs ESG-Distant vs Price-Only Baseline</h2>
+      <h2>1. Group Comparison & Cross-Pair Analytics: ESG-Close vs ESG-Distant vs Price-Only Baseline</h2>
       <div class="kpi-grid" id="groupCards"></div>
       <div class="stats-bar" id="statsBar">Run comparison to compute Welch t-test significance.</div>
+      <div class="charts-grid">
+        <div class="chart-box"><canvas id="chartScatterBreakdown"></canvas></div>
+        <div class="chart-box"><canvas id="chartScatterReturn"></canvas></div>
+        <div class="chart-box"><canvas id="chartRiskReturn"></canvas></div>
+        <div class="chart-box"><canvas id="chartTopPairs"></canvas></div>
+      </div>
     </section>
 
     <section class="card">
@@ -244,6 +250,7 @@
         <div class="chart-box"><canvas id="chartPval"></canvas></div>
         <div class="chart-box"><canvas id="chartZscore"></canvas></div>
         <div class="chart-box"><canvas id="chartEquity"></canvas></div>
+        <div class="chart-box"><canvas id="chartDrawdown"></canvas></div>
       </div>
     </section>
 
@@ -290,13 +297,20 @@
 
     function statusBadge(label) {
       const l = (label || "").toLowerCase();
-      const cls = (l.includes("valid") && !l.includes("non")) || l === "confirmée"
+      const cls = (l.startsWith("confirmed"))
         ? "badge-close"
-        : (l.includes("tendance") || l.includes("partiellement") || l.includes("directionnelle"))
+        : (l.includes("trend") || l.includes("partially") || l.includes("directional"))
           ? "badge-marg"
           : "badge-dist";
       return `<span class="badge ${cls}">${label || "—"}</span>`;
     }
+
+    function mkChart(id, config) {
+      if (charts[id]) charts[id].destroy();
+      charts[id] = new Chart(document.getElementById(id).getContext("2d"), config);
+    }
+
+    const avgPct = (arr, fn) => arr.length ? +(arr.reduce((s, p) => s + fn(p), 0) / arr.length * 100).toFixed(1) : null;
 
     function renderHypothesisDashboard(data) {
       const hv = data.hypothesis_verdict;
@@ -328,64 +342,144 @@
           <div class="kpi-row"><span>Price-Only Baseline (n=${g.price_only.count})</span><strong>Sharpe ${num(g.price_only.mean_sharpe, 3)} | Ret ${pct(g.price_only.mean_total_return)}</strong></div>
         </div>`;
 
-      // Simple single-axis bar chart: Mean Breakdown Rate (%) across the 3 groups
-      if (charts.chartGroupBar) charts.chartGroupBar.destroy();
       const barLabels = ["ESG-Close", "ESG-Distant", "Price-Only"];
       const barKeys = ["esg_close", "esg_distant", "price_only"];
-      charts.chartGroupBar = new Chart(document.getElementById("chartGroupBar").getContext("2d"), {
+      const pctOr0 = (k, field) => g[k][field] === null ? 0 : +(g[k][field] * 100).toFixed(1);
+
+      // Chart 1: Mean Breakdown Rate by Group
+      mkChart("chartGroupBreakdown", {
         type: "bar",
         data: {
           labels: barLabels,
           datasets: [{
             label: "Mean Breakdown Rate (%)",
-            data: barKeys.map(k => g[k].mean_breakdown_rate === null ? 0 : +(g[k].mean_breakdown_rate * 100).toFixed(1)),
+            data: barKeys.map(k => pctOr0(k, "mean_breakdown_rate")),
             backgroundColor: ["#1B7F5C", "#B8333A", "#1E2761"]
           }]
         },
         options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            title: { display: true, text: "Mean Cointegration Breakdown Rate (%) by Group", color: "#1E2761", font: { size: 12 } },
-            legend: { display: false }
-          },
-          scales: {
-            y: { min: 0, max: 100, title: { display: true, text: "Breakdown Rate (%)", font: { size: 10 } } }
-          }
+          responsive: true, maintainAspectRatio: false,
+          plugins: { title: { display: true, text: "1. Mean Breakdown Rate (%) by Group", color: "#1E2761", font: { size: 12 } }, legend: { display: false } },
+          scales: { y: { min: 0, max: 100, title: { display: true, text: "Breakdown Rate (%)", font: { size: 10 } } } }
         }
       });
 
-      // Scatter chart: ESG Gap vs Breakdown Rate (%)
-      if (charts.chartScatterEsg) charts.chartScatterEsg.destroy();
-      const closePts = data.pairs.filter(p => p.esg_group === "ESG-Close").map(p => ({ x: p.esg_gap, y: +(p.breakdown_rate * 100).toFixed(1), pair: p.pair, sh: p.sharpe, corr: p.corr, ret: p.total_return, v: p.verdict }));
-      const distPts = data.pairs.filter(p => p.esg_group === "ESG-Distant").map(p => ({ x: p.esg_gap, y: +(p.breakdown_rate * 100).toFixed(1), pair: p.pair, sh: p.sharpe, corr: p.corr, ret: p.total_return, v: p.verdict }));
-      charts.chartScatterEsg = new Chart(document.getElementById("chartScatterEsg").getContext("2d"), {
-        type: "scatter",
+      // Chart 2: Mean Total Return & Mean Max Drawdown by Group
+      mkChart("chartGroupPerf", {
+        type: "bar",
         data: {
+          labels: barLabels,
           datasets: [
-            { label: "ESG-Close", data: closePts, backgroundColor: "rgba(27, 127, 92, 0.8)", pointRadius: 5 },
-            { label: "ESG-Distant", data: distPts, backgroundColor: "rgba(184, 51, 58, 0.8)", pointRadius: 5 }
+            { label: "Mean Total Return (%)", data: barKeys.map(k => pctOr0(k, "mean_total_return")), backgroundColor: "#1B7F5C" },
+            { label: "Mean Max Drawdown (%)", data: barKeys.map(k => pctOr0(k, "mean_max_drawdown")), backgroundColor: "#B8333A" }
           ]
         },
         options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            title: { display: true, text: "ESG Gap vs. Breakdown Rate (each dot = 1 pair)", color: "#1E2761", font: { size: 12 } },
-            legend: { labels: { boxWidth: 10, font: { size: 10 } } },
-            tooltip: {
-              callbacks: {
-                label: ctx => {
-                  const d = ctx.raw;
-                  return `${d.pair}: ESG gap=${d.x}, Breakdown=${d.y}%, Corr=${d.corr.toFixed(2)}, Sharpe=${d.sh.toFixed(2)}, Ret=${pct(d.ret)} (${d.v})`;
-                }
-              }
-            }
-          },
-          scales: {
-            x: { title: { display: true, text: "ESG Risk Gap (pts)", font: { size: 10 } } },
-            y: { title: { display: true, text: "Breakdown Rate (%)", font: { size: 10 } }, max: 102 }
+          responsive: true, maintainAspectRatio: false,
+          plugins: { title: { display: true, text: "2. Mean Total Return vs. Max Drawdown (%) by Group", color: "#1E2761", font: { size: 12 } }, legend: { labels: { boxWidth: 10, font: { size: 10 } } } },
+          scales: { y: { title: { display: true, text: "Percentage (%)", font: { size: 10 } } } }
+        }
+      });
+
+      const sectors = [...new Set(data.pairs.map(p => p.sector))];
+      const sectorSeries = (metric, lblClose, lblDist) => [
+        { label: lblClose, backgroundColor: "#1B7F5C", data: sectors.map(sec => avgPct(data.pairs.filter(p => p.sector === sec && p.esg_group === "ESG-Close"), p => p[metric])) },
+        { label: lblDist, backgroundColor: "#B8333A", data: sectors.map(sec => avgPct(data.pairs.filter(p => p.sector === sec && p.esg_group === "ESG-Distant"), p => p[metric])) }
+      ];
+
+      // Chart 3: Sector Breakdown Rate (ESG-Close vs ESG-Distant)
+      mkChart("chartSectorBreakdown", {
+        type: "bar",
+        data: { labels: sectors, datasets: sectorSeries("breakdown_rate", "ESG-Close", "ESG-Distant") },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { title: { display: true, text: "3. Mean Breakdown Rate (%) by Sector", color: "#1E2761", font: { size: 12 } }, legend: { labels: { boxWidth: 10, font: { size: 10 } } } },
+          scales: { y: { min: 0, max: 100, title: { display: true, text: "Breakdown Rate (%)", font: { size: 10 } } } }
+        }
+      });
+
+      // Chart 4: Sector Total Return (ESG-Close vs ESG-Distant)
+      mkChart("chartSectorReturn", {
+        type: "bar",
+        data: { labels: sectors, datasets: sectorSeries("total_return", "ESG-Close", "ESG-Distant") },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { title: { display: true, text: "4. Mean Total Return (%) by Sector", color: "#1E2761", font: { size: 12 } }, legend: { labels: { boxWidth: 10, font: { size: 10 } } } },
+          scales: { y: { title: { display: true, text: "Total Return (%)", font: { size: 10 } } } }
+        }
+      });
+    }
+
+    function renderAnalyticsCharts(pairs) {
+      const toPts = (grp, xFn, yFn) => pairs
+        .filter(p => p.esg_group === grp)
+        .map(p => ({ x: xFn(p), y: yFn(p), pair: p.pair, gap: p.esg_gap, sh: p.sharpe, corr: p.corr, ret: p.total_return, br: p.breakdown_rate, v: p.verdict }));
+
+      const scatterTip = {
+        callbacks: {
+          label: ctx => {
+            const d = ctx.raw;
+            return `${d.pair}: ESG gap=${d.gap}, Breakdown=${pct(d.br)}, Ret=${pct(d.ret)}, Sharpe=${d.sh.toFixed(2)} (${d.v})`;
           }
+        }
+      };
+
+      const mkScatter = (id, title, xTitle, yTitle, xFn, yFn, yMax = null, zeroLine = false) => {
+        const datasets = [
+          { label: "ESG-Close", data: toPts("ESG-Close", xFn, yFn), backgroundColor: "rgba(27, 127, 92, 0.8)", pointRadius: 5 },
+          { label: "ESG-Distant", data: toPts("ESG-Distant", xFn, yFn), backgroundColor: "rgba(184, 51, 58, 0.8)", pointRadius: 5 }
+        ];
+        if (zeroLine && pairs.length) {
+          const xs = pairs.map(xFn);
+          datasets.push({
+            type: "line", label: "0% Breakeven",
+            data: [{ x: Math.min(...xs), y: 0 }, { x: Math.max(...xs), y: 0 }],
+            borderColor: "#888", borderDash: [5, 5], borderWidth: 1.2, pointRadius: 0
+          });
+        }
+        mkChart(id, {
+          type: "scatter",
+          data: { datasets },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { title: { display: true, text: title, color: "#1E2761", font: { size: 12 } }, legend: { labels: { boxWidth: 10, font: { size: 10 } } }, tooltip: scatterTip },
+            scales: {
+              x: { title: { display: true, text: xTitle, font: { size: 10 } } },
+              y: Object.assign({ title: { display: true, text: yTitle, font: { size: 10 } } }, yMax !== null ? { max: yMax } : {})
+            }
+          }
+        });
+      };
+
+      // Chart 5: ESG Gap vs Breakdown Rate (%)
+      mkScatter("chartScatterBreakdown", "5. ESG Risk Gap vs. Breakdown Rate (1 dot = 1 pair)", "ESG Risk Gap (pts)", "Breakdown Rate (%)", p => p.esg_gap, p => +(p.breakdown_rate * 100).toFixed(1), 102);
+
+      // Chart 6: ESG Gap vs Total Return (%)
+      mkScatter("chartScatterReturn", "6. ESG Risk Gap vs. Total Return (%)", "ESG Risk Gap (pts)", "Total Return (%)", p => p.esg_gap, p => +(p.total_return * 100).toFixed(1), null, true);
+
+      // Chart 7: Max Drawdown (%) vs Total Return (%)
+      mkScatter("chartRiskReturn", "7. Risk-Return Profile: Max Drawdown vs. Total Return", "Max Drawdown (%)", "Total Return (%)", p => +(p.max_drawdown * 100).toFixed(1), p => +(p.total_return * 100).toFixed(1));
+
+      // Chart 8: Top 10 Pairs by Total Return (%)
+      const top10 = [...pairs].sort((a, b) => b.total_return - a.total_return).slice(0, 10);
+      mkChart("chartTopPairs", {
+        type: "bar",
+        data: {
+          labels: top10.map(p => `${p.pair} (gap ${p.esg_gap})`),
+          datasets: [{
+            label: "Total Return (%)",
+            data: top10.map(p => +(p.total_return * 100).toFixed(1)),
+            backgroundColor: top10.map(p => p.esg_group === "ESG-Close" ? "#1B7F5C" : "#B8333A")
+          }]
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true, maintainAspectRatio: false,
+          plugins: {
+            title: { display: true, text: "8. Top 10 Pairs by Total Return (Green=Close, Red=Distant)", color: "#1E2761", font: { size: 12 } },
+            legend: { display: false }
+          },
+          scales: { x: { title: { display: true, text: "Total Return (%)", font: { size: 10 } } } }
         }
       });
     }
@@ -398,7 +492,7 @@
       ];
       document.getElementById("groupCards").innerHTML = defs.map(([key, title]) => {
         const g = groups[key];
-        const vBadge = g.verdict ? `<span class="badge ${g.verdict === 'Rentable' ? 'badge-close' : 'badge-dist'}">${g.verdict}</span>` : "—";
+        const vBadge = g.verdict ? `<span class="badge ${g.verdict === 'Profitable' ? 'badge-close' : 'badge-dist'}">${g.verdict}</span>` : "—";
         return `
           <div class="kpi-box">
             <h3><span>${title}</span><span>n=${g.count}</span></h3>
@@ -415,7 +509,7 @@
     }
 
     function verdictBadge(v) {
-      const cls = v === "Rentable" ? "badge-close" : (v === "Marginal" ? "badge-marg" : "badge-dist");
+      const cls = v === "Profitable" ? "badge-close" : (v === "Marginal" ? "badge-marg" : "badge-dist");
       return `<span class="badge ${cls}">${v}</span>`;
     }
 
@@ -458,6 +552,7 @@
 
       renderHypothesisDashboard(data);
       renderGroupCards(data.groups, data.params.esg_threshold);
+      renderAnalyticsCharts(data.pairs);
       renderPairsTable(data.pairs);
 
       const tBr = data.stats_tests.breakdown_rate_ttest;
@@ -541,7 +636,7 @@
       const th = data.rolling.threshold ?? 0.5;
       drawLineChart(
         "chartPval",
-        `Rolling 252d Return Correlation (Breakdown < ${th})`,
+        `9. Rolling 252d Return Correlation (Breakdown < ${th})`,
         data.rolling.dates,
         [{ label: "Rolling Corr", data: data.rolling.correlations, borderColor: "#1E2761", borderWidth: 1.8, pointRadius: 1.5 }],
         [[th, `Cutoff = ${th}`, "#B8333A"]]
@@ -550,7 +645,7 @@
       const ez = parseFloat(document.getElementById("entryZInput").value);
       drawLineChart(
         "chartZscore",
-        "Causal Spread Z-Score",
+        "10. Causal Spread Z-Score",
         data.series.dates,
         [{ label: "Z-score", data: data.series.zscore, borderColor: "#2B3A82", borderWidth: 1.2, pointRadius: 0 }],
         [[ez, "+Entry", "#C9A227"], [-ez, "-Entry", "#C9A227"], [0, "Mean", "#888"]]
@@ -558,9 +653,22 @@
 
       drawLineChart(
         "chartEquity",
-        "Cumulative Strategy Equity (1.0 = Start)",
+        "11. Cumulative Strategy Equity (1.0 = Start)",
         data.series.dates,
         [{ label: "Equity", data: data.series.equity, borderColor: "#1B7F5C", borderWidth: 1.8, pointRadius: 0 }]
+      );
+
+      let peak = 1;
+      const ddPct = data.series.equity.map(eq => {
+        if (eq > peak) peak = eq;
+        return +((eq / peak - 1) * 100).toFixed(2);
+      });
+      drawLineChart(
+        "chartDrawdown",
+        "12. Underwater Drawdown Curve (%)",
+        data.series.dates,
+        [{ label: "Drawdown (%)", data: ddPct, borderColor: "#B8333A", backgroundColor: "rgba(184, 51, 58, 0.16)", fill: true, borderWidth: 1.4, pointRadius: 0 }],
+        [[0, "0% Peak", "#888"]]
       );
     }
 

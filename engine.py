@@ -266,7 +266,7 @@ def analyze_pair(
             "max_drawdown": round(max_drawdown, 4),
             "win_rate": round(win_rate, 4),
             "num_trades": int(num_trades),
-            "verdict": "Rentable" if (sharpe >= 0.30 and total_return > 0) else ("Marginal" if total_return > 0 else "Non rentable"),
+            "verdict": "Profitable" if (sharpe >= 0.30 and total_return > 0) else ("Marginal" if total_return > 0 else "Unprofitable"),
         },
         "rolling": {"dates": rolling_dates, "correlations": rolling_corrs, "threshold": min_corr},
         "series": {
@@ -310,7 +310,7 @@ def _aggregate_group(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "median_sharpe": round(float(np.median(sh)), 4),
         "mean_max_drawdown": round(float(np.mean([r["max_drawdown"] for r in rows])), 4),
         "mean_win_rate": round(float(np.mean([r["win_rate"] for r in rows])), 4),
-        "verdict": "Rentable" if (mean_sh > 0 and mean_tr > 0) else "Non rentable",
+        "verdict": "Profitable" if (mean_sh > 0 and mean_tr > 0) else "Unprofitable",
     }
 
 
@@ -346,36 +346,36 @@ def _evaluate_problematic(
     d_br = (gc["mean_breakdown_rate"] - gd["mean_breakdown_rate"]) if (gc["count"] and gd["count"]) else None
     p_br = stats_tests["breakdown_rate_ttest"]["p_value"]
     if d_br is None:
-        h1_status, h1_ok = "Données insuffisantes", False
+        h1_status, h1_ok = "Insufficient Data", False
     elif d_br < 0 and p_br is not None and p_br < 0.05:
-        h1_status, h1_ok = "Validée (p < 0.05)", True
+        h1_status, h1_ok = "Confirmed (p < 0.05)", True
     elif d_br < 0 and p_br is not None and p_br < 0.10:
-        h1_status, h1_ok = "Tendance positive (p < 0.10)", True
+        h1_status, h1_ok = "Positive Trend (p < 0.10)", True
     elif d_br < 0:
-        h1_status, h1_ok = "Directionnelle (non signif.)", False
+        h1_status, h1_ok = "Directional (n.s.)", False
     else:
-        h1_status, h1_ok = "Non validée", False
+        h1_status, h1_ok = "Not Confirmed", False
 
     d_sh = (gc["mean_sharpe"] - gd["mean_sharpe"]) if (gc["count"] and gd["count"]) else None
     d_mdd = (gc["mean_max_drawdown"] - gd["mean_max_drawdown"]) if (gc["count"] and gd["count"]) else None
     p_sh = stats_tests["sharpe_ttest"]["p_value"]
     if d_sh is None:
-        h2_status, h2_ok = "Données insuffisantes", False
+        h2_status, h2_ok = "Insufficient Data", False
     elif d_sh > 0 and p_sh is not None and p_sh < 0.05:
-        h2_status, h2_ok = "Validée (p < 0.05)", True
+        h2_status, h2_ok = "Confirmed (p < 0.05)", True
     elif d_sh > 0 and p_sh is not None and p_sh <= 0.10:
-        h2_status, h2_ok = "Tendance positive (p <= 0.10)", True
+        h2_status, h2_ok = "Positive Trend (p <= 0.10)", True
     elif d_sh > 0:
-        h2_status, h2_ok = "Directionnelle (non signif.)", False
+        h2_status, h2_ok = "Directional (n.s.)", False
     else:
-        h2_status, h2_ok = "Non validée", False
+        h2_status, h2_ok = "Not Confirmed", False
 
     if h1_ok and h2_ok:
-        overall = "Confirmée"
+        overall = "Confirmed"
     elif h1_ok or (d_br is not None and d_br < 0 and d_sh is not None and d_sh > 0):
-        overall = "Partiellement confirmée"
+        overall = "Partially Confirmed"
     else:
-        overall = "Non confirmée"
+        overall = "Not Confirmed"
 
     return {
         "overall": overall,
@@ -465,7 +465,7 @@ def compare_groups(
     if pair_filter == "winners":
         pair_rows = [r for r in pair_rows if r["total_return"] > 0]
     elif pair_filter == "profitable":
-        pair_rows = [r for r in pair_rows if r["verdict"] == "Rentable"]
+        pair_rows = [r for r in pair_rows if r["verdict"] == "Profitable"]
 
     esg_close = [r for r in pair_rows if r["esg_group"] == "ESG-Close"]
     esg_distant = [r for r in pair_rows if r["esg_group"] == "ESG-Distant"]
