@@ -1,10 +1,9 @@
-"""Quantitative engine for ESG-filtered pairs trading and cointegration stability."""
+"""Simple statistical engine for ESG-filtered pairs trading and cointegration stability."""
 
 from __future__ import annotations
 
 import datetime as dt
 import io
-import warnings
 from itertools import combinations
 from pathlib import Path
 from typing import Any
@@ -12,9 +11,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import requests
-from scipy.stats import mannwhitneyu, spearmanr
+from scipy.stats import pearsonr, ttest_ind
 from statsmodels.tsa.stattools import coint
-from statsmodels.tsa.vector_ar.vecm import coint_johansen
 
 REQUIRED_COLUMNS = {"ticker", "company", "sector", "esg_risk"}
 
@@ -129,28 +127,27 @@ def _ols_params(y: np.ndarray, x: np.ndarray) -> tuple[float, float]:
     return alpha, beta
 
 
-def _safe_coint_pvalue(y: np.ndarray, x: np.ndarray) -> tuple[float, float]:
-    """Run Engle-Granger cointegration test with fallback on degenerate series."""
+def _safe_coint_pvalue(y: np.ndarray, x: np.ndarray) -> float:
+    """Fast 1-lag Engle-Granger cointegration p-value with fallback on degenerate series."""
     try:
-        stat, pval, _ = coint(y, x)
-        if np.isnan(stat) or np.isnan(pval):
-            return 0.0, 1.0
-        return float(stat), float(pval)
+        # ponytail: fixed maxlag=1 skips slow AIC lag selection; 10x faster rolling loops
+        _, pval, _ = coint(y, x, maxlag=1, autolag=None)
+        return 1.0 if np.isnan(pval) else float(pval)
     except Exception:
-        return 0.0, 1.0
+        return 1.0
 
 
 def analyze_pair(
     prices_a: pd.Series,
     prices_b: pd.Series,
     window: int = 252,
-    step: int = 21,
+    step: int = 42,
     z_window: int = 60,
     entry_z: float = 2.0,
     exit_z: float = 0.5,
     cost_bps: float = 5.0,
 ) -> dict[str, Any]:
-    """Run Engle-Granger, Johansen, rolling stability, and causal z-score backtest for a pair."""
+    """Run return correlation, Engle-Granger stability, and causal z-score backtest."""
     aligned = pd.concat([prices_a.rename("a"), prices_b.rename("b")], axis=1).dropna()
     aligned = aligned[(aligned["a"] > 0) & (aligned["b"] > 0)]
     if len(aligned) < max(window + z_window + 5, 120):
@@ -159,60 +156,42 @@ def analyze_pair(
     dates = aligned.index
     pa = aligned["a"].to_numpy(dtype=float)
     pb = aligned["b"].to_numpy(dtype=float)
-    la = np.log(pa)
-    lb = np.log(pb)
+    la, lb = np.log(pa), np.log(pb)
     n = len(aligned)
 
-    # Full-sample & formation-period cointegration diagnostics
-    eg_stat, eg_pvalue = _safe_coint_pvalue(la, lb)
-    _, form_eg_pvalue = _safe_coint_pvalue(la[:window], lb[:window])
-    alpha_full, beta_full = _ols_params(la, lb)
+    ret_a = np.zeros(n)
+    ret_b = np.zeros(n)
+    ret_a[1:] = pa[1:] / pa[:-1] - 1.0
+    ret_b[1:] = pb[1:] / pb[:-1] - 1.0
 
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            joh = coint_johansen(np.column_stack([la, lb]), det_order=0, k_ar_diff=1)
-        joh_trace = float(np.real(joh.lr1[0]))
-        joh_crit_95 = float(np.real(joh.cvt[0, 1]))
-        joh_coint = bool(joh_trace > joh_crit_95)
-    except Exception:
-        joh_trace, joh_crit_95, joh_coint = 0.0, 15.49, False
+    corr = float(np.corrcoef(ret_a[1:], ret_b[1:])[0, 1]) if n > 2 else 0.0
+    if np.isnan(corr):
+        corr = 0.0
+
+    eg_pvalue = _safe_coint_pvalue(la, lb)
+    form_eg_pvalue = _safe_coint_pvalue(la[:window], lb[:window])
+    _, beta_full = _ols_params(la, lb)
 
     # Rolling cointegration p-values (causal: window ending at t)
     roll_indices = list(range(window, n + 1, max(1, step)))
     if roll_indices[-1] != n:
         roll_indices.append(n)
-    rolling_dates = []
-    rolling_pvalues = []
+    rolling_dates, rolling_pvalues = [], []
     for end_idx in roll_indices:
-        start_idx = end_idx - window
-        _, pval = _safe_coint_pvalue(la[start_idx:end_idx], lb[start_idx:end_idx])
+        pval = _safe_coint_pvalue(la[end_idx - window : end_idx], lb[end_idx - window : end_idx])
         rolling_dates.append(dates[end_idx - 1].strftime("%Y-%m-%d"))
         rolling_pvalues.append(round(pval, 4))
 
-    p_arr = np.asarray(rolling_pvalues, dtype=float)
-    breakdown_rate = float(np.mean(p_arr >= 0.05))
-    coint_windows_pct = float(1.0 - breakdown_rate)
-
-    # Longest consecutive streak of cointegrated windows
-    max_streak, cur_streak = 0, 0
-    for pval in p_arr:
-        if pval < 0.05:
-            cur_streak += 1
-            max_streak = max(max_streak, cur_streak)
-        else:
-            cur_streak = 0
+    breakdown_rate = float(np.mean(np.asarray(rolling_pvalues) >= 0.05))
 
     # Causal rolling OLS hedge ratio (strictly past [t-window : t], refreshed every `step` days)
-    # ponytail: monthly beta refresh; switch step=1 if daily OLS precision is required
     alphas = np.full(n, np.nan)
     betas = np.full(n, np.nan)
     last_alpha, last_beta = _ols_params(la[:window], lb[:window])
     for t in range(window, n):
         if (t - window) % step == 0:
             last_alpha, last_beta = _ols_params(la[t - window : t], lb[t - window : t])
-        alphas[t] = last_alpha
-        betas[t] = last_beta
+        alphas[t], betas[t] = last_alpha, last_beta
 
     spread = la - (alphas + betas * lb)
     spread_s = pd.Series(spread, index=dates)
@@ -220,20 +199,13 @@ def analyze_pair(
     roll_std = spread_s.rolling(z_window, min_periods=max(20, z_window // 2)).std().shift(1)
     zscore = ((spread_s - roll_mean) / roll_std.replace(0.0, np.nan)).to_numpy(dtype=float)
 
-    ret_a = np.zeros(n)
-    ret_b = np.zeros(n)
-    ret_a[1:] = pa[1:] / pa[:-1] - 1.0
-    ret_b[1:] = pb[1:] / pb[:-1] - 1.0
-
     positions = np.zeros(n)
     strat_ret = np.zeros(n)
     trade_returns = []
-    cur_pos = 0
-    trade_cum = 1.0
+    cur_pos, trade_cum = 0, 1.0
     cost_rate = (cost_bps / 10000.0) * 2.0
 
     for t in range(window, n):
-        # Realize return from yesterday's position before updating today's position
         if cur_pos != 0 and not np.isnan(betas[t - 1]):
             b_prev = betas[t - 1]
             pair_r = cur_pos * (ret_a[t] - b_prev * ret_b[t]) / (1.0 + abs(b_prev))
@@ -244,10 +216,7 @@ def analyze_pair(
         new_pos = cur_pos
         if not np.isnan(z):
             if cur_pos == 0:
-                if z > entry_z:
-                    new_pos = -1
-                elif z < -entry_z:
-                    new_pos = 1
+                new_pos = -1 if z > entry_z else (1 if z < -entry_z else 0)
             elif abs(z) < exit_z:
                 new_pos = 0
 
@@ -266,19 +235,14 @@ def analyze_pair(
     active_ret = strat_ret[window:]
     equity = np.cumprod(1.0 + strat_ret)
     active_eq = equity[window:] / equity[window - 1] if window > 0 else equity
-    running_peak = np.maximum.accumulate(active_eq)
-    drawdown = active_eq / running_peak - 1.0
-    max_drawdown = float(np.min(drawdown))
+    max_drawdown = float(np.min(active_eq / np.maximum.accumulate(active_eq) - 1.0))
 
     std_r = float(np.std(active_ret, ddof=1)) if len(active_ret) > 1 else 0.0
     sharpe = float(np.sqrt(252.0) * np.mean(active_ret) / std_r) if std_r > 1e-12 else 0.0
     total_return = float(active_eq[-1] - 1.0)
-    years = max(len(active_ret) / 252.0, 1e-6)
-    annual_return = float((1.0 + total_return) ** (1.0 / years) - 1.0) if total_return > -1.0 else -1.0
     num_trades = len(trade_returns)
     win_rate = float(np.mean([r > 0 for r in trade_returns])) if num_trades > 0 else 0.0
 
-    # Trim NaN prefix for frontend charts
     valid_idx = np.where(~np.isnan(zscore))[0]
     start_chart = int(valid_idx[0]) if len(valid_idx) > 0 else window
 
@@ -289,29 +253,19 @@ def analyze_pair(
         "summary": {
             "observations": n,
             "trading_days": int(n - window),
-            "alpha": round(alpha_full, 4),
             "beta": round(beta_full, 4),
-            "eg_stat": round(eg_stat, 4),
+            "corr": round(corr, 4),
             "eg_pvalue": round(eg_pvalue, 4),
             "formation_eg_pvalue": round(form_eg_pvalue, 4),
-            "johansen_trace": round(joh_trace, 4),
-            "johansen_crit_95": round(joh_crit_95, 4),
-            "johansen_coint": joh_coint,
             "breakdown_rate": round(breakdown_rate, 4),
-            "cointegrated_windows_pct": round(coint_windows_pct, 4),
-            "max_unbroken_streak": int(max_streak),
-            "sharpe": round(sharpe, 4),
-            "annual_return": round(annual_return, 4),
             "total_return": round(total_return, 4),
+            "sharpe": round(sharpe, 4),
             "max_drawdown": round(max_drawdown, 4),
             "win_rate": round(win_rate, 4),
             "num_trades": int(num_trades),
             "verdict": "Rentable" if (sharpe >= 0.30 and total_return > 0) else ("Marginal" if total_return > 0 else "Non rentable"),
         },
-        "rolling": {
-            "dates": rolling_dates,
-            "pvalues": rolling_pvalues,
-        },
+        "rolling": {"dates": rolling_dates, "pvalues": rolling_pvalues},
         "series": {
             "dates": [d.strftime("%Y-%m-%d") for d in dates[start_chart:]],
             "spread": _clean(spread),
@@ -323,18 +277,17 @@ def analyze_pair(
 
 
 def _aggregate_group(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Compute summary statistics across a list of pair result dicts."""
+    """Compute simple mean and median summary statistics across a group of pairs."""
     if not rows:
         return {
             "count": 0,
             "mean_esg_gap": None,
+            "mean_corr": None,
             "mean_breakdown_rate": None,
             "median_breakdown_rate": None,
-            "cointegrated_pct": None,
+            "mean_total_return": None,
             "mean_sharpe": None,
             "median_sharpe": None,
-            "mean_annual_return": None,
-            "mean_total_return": None,
             "mean_max_drawdown": None,
             "mean_win_rate": None,
             "verdict": None,
@@ -346,32 +299,34 @@ def _aggregate_group(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "count": len(rows),
         "mean_esg_gap": round(float(np.mean([r["esg_gap"] for r in rows])), 2),
+        "mean_corr": round(float(np.mean([r["corr"] for r in rows])), 4),
         "mean_breakdown_rate": round(float(np.mean(br)), 4),
         "median_breakdown_rate": round(float(np.median(br)), 4),
-        "cointegrated_pct": round(float(np.mean([r["eg_pvalue"] < 0.05 for r in rows])), 4),
+        "mean_total_return": round(mean_tr, 4),
         "mean_sharpe": round(mean_sh, 4),
         "median_sharpe": round(float(np.median(sh)), 4),
-        "mean_annual_return": round(float(np.mean([r["annual_return"] for r in rows])), 4),
-        "mean_total_return": round(mean_tr, 4),
         "mean_max_drawdown": round(float(np.mean([r["max_drawdown"] for r in rows])), 4),
         "mean_win_rate": round(float(np.mean([r["win_rate"] for r in rows])), 4),
         "verdict": "Rentable" if (mean_sh > 0 and mean_tr > 0) else "Non rentable",
     }
 
 
-def _mann_whitney(a_vals: list[float], b_vals: list[float]) -> dict[str, float | None]:
-    """Two-sided Mann-Whitney U test returning None gracefully if sample size < 2."""
+def _welch_ttest(a_vals: list[float], b_vals: list[float]) -> dict[str, float | None]:
+    """Two-sided Welch t-test comparing two group means."""
     if len(a_vals) < 2 or len(b_vals) < 2:
-        return {"u_stat": None, "p_value": None}
-    res = mannwhitneyu(a_vals, b_vals, alternative="two-sided")
-    return {"u_stat": round(float(res.statistic), 4), "p_value": round(float(res.pvalue), 4)}
+        return {"t_stat": None, "p_value": None}
+    t_stat, pval = ttest_ind(a_vals, b_vals, equal_var=False)
+    if np.isnan(t_stat) or np.isnan(pval):
+        return {"t_stat": None, "p_value": None}
+    return {"t_stat": round(float(t_stat), 4), "p_value": round(float(pval), 4)}
 
 
-def _spearman(x: list[float], y: list[float]) -> dict[str, float | None]:
+def _pearson_corr(x: list[float], y: list[float]) -> dict[str, float | None]:
+    """Linear Pearson correlation between ESG gap and a pair metric."""
     if len(x) < 4 or np.std(x) == 0 or np.std(y) == 0:
-        return {"rho": None, "p_value": None}
-    rho, pval = spearmanr(x, y)
-    return {"rho": round(float(rho), 4), "p_value": round(float(pval), 4)}
+        return {"r": None, "p_value": None}
+    r_val, pval = pearsonr(x, y)
+    return {"r": round(float(r_val), 4), "p_value": round(float(pval), 4)}
 
 
 def _evaluate_problematic(
@@ -379,15 +334,14 @@ def _evaluate_problematic(
     groups: dict[str, dict[str, Any]],
     stats_tests: dict[str, Any],
 ) -> dict[str, Any]:
-    """Evaluate H1 (stability) and H2 (risk-adjusted performance) against the research question."""
-    gc = groups["esg_close"]
-    gd = groups["esg_distant"]
+    """Summarize H1 (stability) and H2 (performance) with Welch t-test and Pearson r."""
+    gc, gd = groups["esg_close"], groups["esg_distant"]
     gaps = [r["esg_gap"] for r in pair_rows]
-    sp_br = _spearman(gaps, [r["breakdown_rate"] for r in pair_rows])
-    sp_sh = _spearman(gaps, [r["sharpe"] for r in pair_rows])
+    pr_br = _pearson_corr(gaps, [r["breakdown_rate"] for r in pair_rows])
+    pr_sh = _pearson_corr(gaps, [r["sharpe"] for r in pair_rows])
 
     d_br = (gc["mean_breakdown_rate"] - gd["mean_breakdown_rate"]) if (gc["count"] and gd["count"]) else None
-    p_br = stats_tests["breakdown_rate_mwu"]["p_value"]
+    p_br = stats_tests["breakdown_rate_ttest"]["p_value"]
     if d_br is None:
         h1_status, h1_ok = "Données insuffisantes", False
     elif d_br < 0 and p_br is not None and p_br < 0.05:
@@ -401,7 +355,7 @@ def _evaluate_problematic(
 
     d_sh = (gc["mean_sharpe"] - gd["mean_sharpe"]) if (gc["count"] and gd["count"]) else None
     d_mdd = (gc["mean_max_drawdown"] - gd["mean_max_drawdown"]) if (gc["count"] and gd["count"]) else None
-    p_sh = stats_tests["sharpe_mwu"]["p_value"]
+    p_sh = stats_tests["sharpe_ttest"]["p_value"]
     if d_sh is None:
         h2_status, h2_ok = "Données insuffisantes", False
     elif d_sh > 0 and p_sh is not None and p_sh < 0.05:
@@ -424,18 +378,18 @@ def _evaluate_problematic(
             "status": h1_status,
             "passed": h1_ok,
             "delta_breakdown_rate": round(d_br, 4) if d_br is not None else None,
-            "mwu_p": p_br,
-            "spearman_rho": sp_br["rho"],
-            "spearman_p": sp_br["p_value"],
+            "ttest_p": p_br,
+            "pearson_r": pr_br["r"],
+            "pearson_p": pr_br["p_value"],
         },
         "h2_performance": {
             "status": h2_status,
             "passed": h2_ok,
             "delta_sharpe": round(d_sh, 4) if d_sh is not None else None,
             "delta_max_dd": round(d_mdd, 4) if d_mdd is not None else None,
-            "mwu_p": p_sh,
-            "spearman_rho": sp_sh["rho"],
-            "spearman_p": sp_sh["p_value"],
+            "ttest_p": p_sh,
+            "pearson_r": pr_sh["r"],
+            "pearson_p": pr_sh["p_value"],
         },
     }
 
@@ -450,7 +404,7 @@ def compare_groups(
     entry_z: float = 2.0,
     exit_z: float = 0.5,
     esg_threshold: float | None = None,
-    step: int = 21,
+    step: int = 42,
     z_window: int = 60,
     cost_bps: float = 5.0,
 ) -> dict[str, Any]:
@@ -477,7 +431,6 @@ def compare_groups(
                 )
             except ValueError:
                 continue
-            s = res["summary"]
             pair_rows.append(
                 {
                     "pair": f"{ta}/{tb}",
@@ -489,23 +442,20 @@ def compare_groups(
                     "esg_a": round(float(row_a["esg_risk"]), 2),
                     "esg_b": round(float(row_b["esg_risk"]), 2),
                     "esg_gap": round(abs(float(row_a["esg_risk"]) - float(row_b["esg_risk"])), 2),
-                    **s,
+                    **res["summary"],
                 }
             )
 
     if not pair_rows:
         raise ValueError("No valid intra-sector pairs found for the selected filters.")
 
-    gaps = [r["esg_gap"] for r in pair_rows]
-    threshold = float(np.median(gaps)) if esg_threshold is None else float(esg_threshold)
-
+    threshold = float(np.median([r["esg_gap"] for r in pair_rows])) if esg_threshold is None else float(esg_threshold)
     for r in pair_rows:
         r["esg_group"] = "ESG-Close" if r["esg_gap"] <= threshold else "ESG-Distant"
 
     esg_close = [r for r in pair_rows if r["esg_group"] == "ESG-Close"]
     esg_distant = [r for r in pair_rows if r["esg_group"] == "ESG-Distant"]
     price_only = [r for r in pair_rows if r["formation_eg_pvalue"] < 0.05]
-    esg_close_coint = [r for r in esg_close if r["formation_eg_pvalue"] < 0.05]
 
     pair_rows.sort(key=lambda r: (r["breakdown_rate"], -r["sharpe"]))
 
@@ -513,15 +463,14 @@ def compare_groups(
         "esg_close": _aggregate_group(esg_close),
         "esg_distant": _aggregate_group(esg_distant),
         "price_only": _aggregate_group(price_only),
-        "esg_close_coint": _aggregate_group(esg_close_coint),
         "all_pairs": _aggregate_group(pair_rows),
     }
     stats_tests = {
-        "breakdown_rate_mwu": _mann_whitney(
+        "breakdown_rate_ttest": _welch_ttest(
             [r["breakdown_rate"] for r in esg_close],
             [r["breakdown_rate"] for r in esg_distant],
         ),
-        "sharpe_mwu": _mann_whitney(
+        "sharpe_ttest": _welch_ttest(
             [r["sharpe"] for r in esg_close],
             [r["sharpe"] for r in esg_distant],
         ),

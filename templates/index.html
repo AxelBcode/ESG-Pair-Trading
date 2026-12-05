@@ -200,7 +200,7 @@
     <section class="card">
       <h2>1. Group Comparison: ESG-Close vs ESG-Distant vs Price-Only Baseline</h2>
       <div class="kpi-grid" id="groupCards"></div>
-      <div class="stats-bar" id="statsBar">Run comparison to compute Mann-Whitney U significance tests.</div>
+      <div class="stats-bar" id="statsBar">Run comparison to compute Welch t-test significance.</div>
     </section>
 
     <section class="card">
@@ -214,8 +214,8 @@
               <th>ESG Scores</th>
               <th>ESG Gap</th>
               <th>Group</th>
+              <th>Corr</th>
               <th>EG p-val</th>
-              <th>Johansen</th>
               <th>Breakdown Rate</th>
               <th>Total Return</th>
               <th>Sharpe</th>
@@ -303,70 +303,54 @@
         <div class="kpi-box">
           <h3><span>H1 · Cointegration Stability</span>${statusBadge(h1.status)}</h3>
           <div class="kpi-row"><span>Δ Breakdown (Close - Distant)</span><strong>${dBrTxt}</strong></div>
-          <div class="kpi-row"><span>Mann-Whitney p-value</span><strong>${h1.mwu_p ?? "N/A"}</strong></div>
-          <div class="kpi-row"><span>Spearman ρ (ESG Gap vs Breakdown)</span><strong>${h1.spearman_rho ?? "N/A"} (p=${h1.spearman_p ?? "N/A"})</strong></div>
+          <div class="kpi-row"><span>Welch t-test p-value</span><strong>${h1.ttest_p ?? "N/A"}</strong></div>
+          <div class="kpi-row"><span>Pearson r (ESG Gap vs Breakdown)</span><strong>${h1.pearson_r ?? "N/A"} (p=${h1.pearson_p ?? "N/A"})</strong></div>
         </div>
         <div class="kpi-box">
           <h3><span>H2 · Risk-Adjusted Performance</span>${statusBadge(h2.status)}</h3>
           <div class="kpi-row"><span>Δ Mean Sharpe (Close - Distant)</span><strong>${dShTxt}</strong></div>
           <div class="kpi-row"><span>Δ Max Drawdown (Close - Distant)</span><strong>${dMddTxt}</strong></div>
-          <div class="kpi-row"><span>Mann-Whitney p-value</span><strong>${h2.mwu_p ?? "N/A"}</strong></div>
-          <div class="kpi-row"><span>Spearman ρ (ESG Gap vs Sharpe)</span><strong>${h2.spearman_rho ?? "N/A"} (p=${h2.spearman_p ?? "N/A"})</strong></div>
+          <div class="kpi-row"><span>Welch t-test p-value</span><strong>${h2.ttest_p ?? "N/A"}</strong></div>
+          <div class="kpi-row"><span>Pearson r (ESG Gap vs Sharpe)</span><strong>${h2.pearson_r ?? "N/A"} (p=${h2.pearson_p ?? "N/A"})</strong></div>
         </div>
         <div class="kpi-box">
           <h3><span>Overall Research Verdict</span>${statusBadge(hv.overall)}</h3>
-          <div class="kpi-row"><span>ESG-Close + Coint (n=${g.esg_close_coint.count})</span><strong>Sharpe ${num(g.esg_close_coint.mean_sharpe, 3)} | Ret ${pct(g.esg_close_coint.mean_total_return)}</strong></div>
+          <div class="kpi-row"><span>ESG-Close (n=${g.esg_close.count})</span><strong>Sharpe ${num(g.esg_close.mean_sharpe, 3)} | Ret ${pct(g.esg_close.mean_total_return)}</strong></div>
+          <div class="kpi-row"><span>ESG-Distant (n=${g.esg_distant.count})</span><strong>Sharpe ${num(g.esg_distant.mean_sharpe, 3)} | Ret ${pct(g.esg_distant.mean_total_return)}</strong></div>
           <div class="kpi-row"><span>Price-Only Baseline (n=${g.price_only.count})</span><strong>Sharpe ${num(g.price_only.mean_sharpe, 3)} | Ret ${pct(g.price_only.mean_total_return)}</strong></div>
-          <div class="kpi-row"><span>ESG-Distant Control (n=${g.esg_distant.count})</span><strong>Sharpe ${num(g.esg_distant.mean_sharpe, 3)} | Ret ${pct(g.esg_distant.mean_total_return)}</strong></div>
         </div>`;
 
-      // Bar chart: Group Mean Sharpe & Breakdown Rate
+      // Simple single-axis bar chart: Mean Breakdown Rate (%) across the 3 groups
       if (charts.chartGroupBar) charts.chartGroupBar.destroy();
-      const barLabels = ["ESG-Close", "ESG-Distant", "Price-Only", "ESG-Close + Coint"];
-      const barKeys = ["esg_close", "esg_distant", "price_only", "esg_close_coint"];
+      const barLabels = ["ESG-Close", "ESG-Distant", "Price-Only"];
+      const barKeys = ["esg_close", "esg_distant", "price_only"];
       charts.chartGroupBar = new Chart(document.getElementById("chartGroupBar").getContext("2d"), {
         type: "bar",
         data: {
           labels: barLabels,
-          datasets: [
-            {
-              label: "Mean Sharpe (×100)",
-              data: barKeys.map(k => g[k].mean_sharpe === null ? 0 : +(g[k].mean_sharpe * 100).toFixed(2)),
-              backgroundColor: "#1B7F5C",
-              yAxisID: "y"
-            },
-            {
-              label: "Mean Total Return (%)",
-              data: barKeys.map(k => g[k].mean_total_return === null ? 0 : +(g[k].mean_total_return * 100).toFixed(2)),
-              backgroundColor: "#C9A227",
-              yAxisID: "y"
-            },
-            {
-              label: "Breakdown Rate (%)",
-              data: barKeys.map(k => g[k].mean_breakdown_rate === null ? 0 : +(g[k].mean_breakdown_rate * 100).toFixed(1)),
-              backgroundColor: "#1E2761",
-              yAxisID: "y1"
-            }
-          ]
+          datasets: [{
+            label: "Mean Breakdown Rate (%)",
+            data: barKeys.map(k => g[k].mean_breakdown_rate === null ? 0 : +(g[k].mean_breakdown_rate * 100).toFixed(1)),
+            backgroundColor: ["#1B7F5C", "#B8333A", "#1E2761"]
+          }]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
           plugins: {
-            title: { display: true, text: "Strategy Comparison: Return, Sharpe & Breakdown", color: "#1E2761", font: { size: 12 } },
-            legend: { labels: { boxWidth: 10, font: { size: 10 } } }
+            title: { display: true, text: "Mean Cointegration Breakdown Rate (%) by Group", color: "#1E2761", font: { size: 12 } },
+            legend: { display: false }
           },
           scales: {
-            y: { position: "left", title: { display: true, text: "Sharpe×100 / Return (%)", font: { size: 10 } } },
-            y1: { position: "right", min: 0, max: 100, grid: { drawOnChartArea: false }, title: { display: true, text: "Breakdown (%)", font: { size: 10 } } }
+            y: { min: 0, max: 100, title: { display: true, text: "Breakdown Rate (%)", font: { size: 10 } } }
           }
         }
       });
 
       // Scatter chart: ESG Gap vs Breakdown Rate (%)
       if (charts.chartScatterEsg) charts.chartScatterEsg.destroy();
-      const closePts = data.pairs.filter(p => p.esg_group === "ESG-Close").map(p => ({ x: p.esg_gap, y: +(p.breakdown_rate * 100).toFixed(1), pair: p.pair, sh: p.sharpe, v: p.verdict }));
-      const distPts = data.pairs.filter(p => p.esg_group === "ESG-Distant").map(p => ({ x: p.esg_gap, y: +(p.breakdown_rate * 100).toFixed(1), pair: p.pair, sh: p.sharpe, v: p.verdict }));
+      const closePts = data.pairs.filter(p => p.esg_group === "ESG-Close").map(p => ({ x: p.esg_gap, y: +(p.breakdown_rate * 100).toFixed(1), pair: p.pair, sh: p.sharpe, corr: p.corr, ret: p.total_return, v: p.verdict }));
+      const distPts = data.pairs.filter(p => p.esg_group === "ESG-Distant").map(p => ({ x: p.esg_gap, y: +(p.breakdown_rate * 100).toFixed(1), pair: p.pair, sh: p.sharpe, corr: p.corr, ret: p.total_return, v: p.verdict }));
       charts.chartScatterEsg = new Chart(document.getElementById("chartScatterEsg").getContext("2d"), {
         type: "scatter",
         data: {
@@ -385,7 +369,7 @@
               callbacks: {
                 label: ctx => {
                   const d = ctx.raw;
-                  return `${d.pair}: ESG gap=${d.x}, Breakdown=${d.y}%, Sharpe=${d.sh.toFixed(2)} (${d.v})`;
+                  return `${d.pair}: ESG gap=${d.x}, Breakdown=${d.y}%, Corr=${d.corr.toFixed(2)}, Sharpe=${d.sh.toFixed(2)}, Ret=${pct(d.ret)} (${d.v})`;
                 }
               }
             }
@@ -402,8 +386,7 @@
       const defs = [
         ["esg_close", `ESG-Close (gap <= ${threshold})`],
         ["esg_distant", `ESG-Distant (gap > ${threshold})`],
-        ["price_only", "Price-Only (formation p < 0.05)"],
-        ["esg_close_coint", "ESG-Close + Coint (p < 0.05)"]
+        ["price_only", "Price-Only (formation p < 0.05)"]
       ];
       document.getElementById("groupCards").innerHTML = defs.map(([key, title]) => {
         const g = groups[key];
@@ -412,6 +395,7 @@
           <div class="kpi-box">
             <h3><span>${title}</span><span>n=${g.count}</span></h3>
             <div class="kpi-row"><span>Mean ESG Gap</span><strong>${num(g.mean_esg_gap)}</strong></div>
+            <div class="kpi-row"><span>Mean Return Corr</span><strong>${num(g.mean_corr)}</strong></div>
             <div class="kpi-row"><span>Mean Breakdown Rate</span><strong>${pct(g.mean_breakdown_rate)}</strong></div>
             <div class="kpi-row"><span>Mean Total Return</span><strong>${pct(g.mean_total_return)}</strong></div>
             <div class="kpi-row"><span>Mean Sharpe Ratio</span><strong>${num(g.mean_sharpe)}</strong></div>
@@ -437,8 +421,8 @@
           <td>${p.esg_a} / ${p.esg_b}</td>
           <td>${p.esg_gap}</td>
           <td><span class="badge ${p.esg_group === 'ESG-Close' ? 'badge-close' : 'badge-dist'}">${p.esg_group}</span></td>
+          <td>${p.corr.toFixed(2)}</td>
           <td>${p.eg_pvalue.toFixed(4)}</td>
-          <td>${p.johansen_coint ? 'Yes' : 'No'}</td>
           <td>${pct(p.breakdown_rate)}</td>
           <td>${pct(p.total_return)}</td>
           <td>${p.sharpe.toFixed(2)}</td>
@@ -467,12 +451,12 @@
       renderGroupCards(data.groups, data.params.esg_threshold);
       renderPairsTable(data.pairs);
 
-      const mwuBr = data.stats_tests.breakdown_rate_mwu;
-      const mwuSh = data.stats_tests.sharpe_mwu;
+      const tBr = data.stats_tests.breakdown_rate_ttest;
+      const tSh = data.stats_tests.sharpe_ttest;
       document.getElementById("statsBar").innerHTML =
-        `<strong>Mann-Whitney U (ESG-Close vs ESG-Distant):</strong> ` +
-        `Breakdown Rate p = <b>${mwuBr.p_value ?? "N/A"}</b> | ` +
-        `Sharpe Ratio p = <b>${mwuSh.p_value ?? "N/A"}</b> | ` +
+        `<strong>Welch t-test (ESG-Close vs ESG-Distant):</strong> ` +
+        `Breakdown Rate p = <b>${tBr.p_value ?? "N/A"}</b> | ` +
+        `Sharpe Ratio p = <b>${tSh.p_value ?? "N/A"}</b> | ` +
         `Total pairs evaluated: <b>${data.pairs.length}</b> (cutoff = ${data.params.esg_threshold} ESG pts)`;
 
       setStatus(`Evaluated ${data.pairs.length} pairs.`);
@@ -535,7 +519,7 @@
       const s = data.summary;
       document.getElementById("selectedPairTitle").textContent = `${data.pair} (ESG Gap: ${data.esg_gap ?? "N/A"})`;
       document.getElementById("selectedPairMeta").textContent =
-        `EG p-val=${s.eg_pvalue} | Johansen=${s.johansen_coint ? "Cointegrated" : "No"} | ` +
+        `Corr=${s.corr.toFixed(2)} | EG p-val=${s.eg_pvalue} | ` +
         `Breakdown=${pct(s.breakdown_rate)} | Sharpe=${s.sharpe.toFixed(2)} | ` +
         `Total Return=${pct(s.total_return)} | Max DD=${pct(s.max_drawdown)} | Trades=${s.num_trades} | Verdict=${s.verdict}`;
 

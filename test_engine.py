@@ -77,11 +77,17 @@ def test_real_data_and_api():
     assert r_cmp.status_code == 200
     cmp_json = r_cmp.get_json()
     assert len(cmp_json["pairs"]) == 21  # C(7, 2) = 21
+    assert "breakdown_rate_ttest" in cmp_json["stats_tests"]
+    assert "sharpe_ttest" in cmp_json["stats_tests"]
+    assert "h1_stability" in cmp_json["hypothesis_verdict"]
 
     r_pair = client.get("/api/pair?ticker_a=NEE&ticker_b=DUK")
     assert r_pair.status_code == 200
     pair_json = r_pair.get_json()
     assert np.isfinite(pair_json["summary"]["sharpe"])
+    assert np.isfinite(pair_json["summary"]["corr"])
+    assert pair_json["summary"]["verdict"] in {"Rentable", "Marginal", "Non rentable"}
+    assert "johansen_coint" not in pair_json["summary"]
     assert len(pair_json["rolling"]["pvalues"]) > 5
 
     # Upload valid & invalid CSV
