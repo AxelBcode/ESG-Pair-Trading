@@ -737,20 +737,87 @@ def _add_text(slide, left, top, width, height, text, font_size=14, bold=False, c
     return tb
 
 
-def _add_header_and_page_num(slide, section_tag: str, title: str, page_num: int):
+def _add_card(slide, left, top, width, height, fill_rgb=WHITE_RGB, border_rgb=ICE_RGB, border_pt=1.0, radius=0.04):
+    shape = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, left, top, width, height)
+    shape.adjustments[0] = radius
+    shape.fill.solid()
+    shape.fill.fore_color.rgb = fill_rgb
+    if border_rgb and border_pt > 0:
+        shape.line.color.rgb = border_rgb
+        shape.line.width = Pt(border_pt)
+    else:
+        shape.line.fill.background()
+    return shape
+
+
+def _add_rich_bullets(
+    slide,
+    left,
+    top,
+    width,
+    height,
+    items: list[tuple[str, str]],
+    font_size=13.5,
+    lead_color=NAVY_RGB,
+    body_color=TEXT_RGB,
+    bullet="• ",
+    space_after=8,
+):
+    tb = slide.shapes.add_textbox(left, top, width, height)
+    tf = tb.text_frame
+    tf.word_wrap = True
+    tf.margin_left = Inches(0.05)
+    tf.margin_right = Inches(0.05)
+    tf.margin_top = Inches(0.03)
+    tf.margin_bottom = Inches(0.03)
+    for idx, (lead, body) in enumerate(items):
+        p = tf.paragraphs[0] if idx == 0 else tf.add_paragraph()
+        p.alignment = PP_ALIGN.LEFT
+        p.space_after = Pt(space_after)
+        if lead:
+            r1 = p.add_run()
+            r1.text = f"{bullet}{lead} "
+            r1.font.name = "Calibri"
+            r1.font.size = Pt(font_size)
+            r1.font.bold = True
+            r1.font.color.rgb = lead_color
+        if body:
+            r2 = p.add_run()
+            r2.text = body if lead else f"{bullet}{body}"
+            r2.font.name = "Calibri"
+            r2.font.size = Pt(font_size)
+            r2.font.bold = False
+            r2.font.color.rgb = body_color
+    return tb
+
+
+def _add_spotlight_badge(slide, value: str, label: str, accent_rgb=GOLD_RGB):
+    """Add a compact top-right KPI/keyword spotlight badge in the header band."""
+    left, top, width, height = Inches(9.78), Inches(0.18), Inches(2.90), Inches(0.86)
+    _add_card(slide, left, top, width, height, fill_rgb=WHITE_RGB, border_rgb=accent_rgb, border_pt=1.4, radius=0.10)
+    _add_rect(slide, left, top + Inches(0.06), Inches(0.09), height - Inches(0.12), accent_rgb)
+    val_color = NAVY_RGB if accent_rgb == GOLD_RGB else accent_rgb
+    val_pt = 15.5 if len(value) > 12 else 18.5
+    _add_text(slide, left + Inches(0.14), top + Inches(0.06), width - Inches(0.20), Inches(0.42), value, font_size=val_pt, bold=True, color=val_color, align=PP_ALIGN.CENTER, font_name="Cambria")
+    _add_text(slide, left + Inches(0.14), top + Inches(0.49), width - Inches(0.20), Inches(0.28), label.upper(), font_size=8.5, bold=True, color=SLATE_RGB, align=PP_ALIGN.CENTER)
+
+
+def _add_header_and_page_num(slide, section_tag: str, title: str, page_num: int, spotlight: tuple[str, str, RGBColor] | None = None):
     bg = slide.background
     bg.fill.solid()
     bg.fill.fore_color.rgb = BG_RGB
     _add_rect(slide, Inches(0), Inches(0), Inches(13.333), Inches(0.10), GOLD_RGB)
-    _add_text(slide, Inches(0.65), Inches(0.24), Inches(9.5), Inches(0.32), section_tag.upper(), font_size=11, bold=True, color=GOLD_RGB)
-    _add_text(slide, Inches(0.65), Inches(0.52), Inches(12.0), Inches(0.55), title, font_size=24, bold=True, color=NAVY_RGB, font_name="Cambria")
+    _add_text(slide, Inches(0.65), Inches(0.22), Inches(9.00), Inches(0.30), section_tag.upper(), font_size=11, bold=True, color=GOLD_RGB)
+    _add_text(slide, Inches(0.65), Inches(0.50), Inches(9.00), Inches(0.54), title, font_size=22, bold=True, color=NAVY_RGB, font_name="Cambria")
+    if spotlight is not None:
+        _add_spotlight_badge(slide, spotlight[0], spotlight[1], spotlight[2])
     _add_rect(slide, Inches(0.65), Inches(1.12), Inches(12.03), Inches(0.03), ICE_RGB)
     # Page number on every slide (mandatory per PDF Slide 10/11)
     _add_text(slide, Inches(12.1), Inches(7.08), Inches(0.8), Inches(0.3), str(page_num), font_size=11, bold=True, color=SLATE_RGB, align=PP_ALIGN.RIGHT)
     _add_text(slide, Inches(0.65), Inches(7.08), Inches(9.0), Inches(0.3), "Sustainability & ESG Data Analytics (Fall 2026) | Axel Bauer (411480091)", font_size=10, color=SLATE_RGB)
 
 
-def _add_cover_or_closing(prs, is_closing: bool, page_num: int, cover_img: Path):
+def _add_cover_or_closing(prs, is_closing: bool, page_num: int, cover_img: Path, spotlight_banner: tuple[str, str]):
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     bg = slide.background
     bg.fill.solid()
@@ -760,15 +827,43 @@ def _add_cover_or_closing(prs, is_closing: bool, page_num: int, cover_img: Path)
     _add_rect(slide, Inches(0), Inches(0), Inches(13.333), Inches(0.12), GOLD_RGB)
 
     if is_closing:
-        _add_rect(slide, Inches(0.7), Inches(0.42), Inches(5.6), Inches(0.55), GOLD_RGB)
-        _add_text(slide, Inches(0.8), Inches(0.48), Inches(5.4), Inches(0.45), "Thanks for listening!  Q&A", font_size=22, bold=True, color=NAVY_RGB, align=PP_ALIGN.CENTER, font_name="Cambria")
-        top_offset = 1.15
+        _add_rect(slide, Inches(0.7), Inches(0.36), Inches(5.6), Inches(0.52), GOLD_RGB)
+        _add_text(slide, Inches(0.8), Inches(0.41), Inches(5.4), Inches(0.42), "Thanks for listening!  Q&A", font_size=21, bold=True, color=NAVY_RGB, align=PP_ALIGN.CENTER, font_name="Cambria")
+        top_offset = 1.00
+        title_h = Inches(1.28)
+        sub_y = top_offset + 1.72
+        spot_y = 3.44
+        spot_h = Inches(0.54)
     else:
         top_offset = 0.65
+        title_h = Inches(1.40)
+        sub_y = top_offset + 1.90
+        spot_y = 3.27
+        spot_h = Inches(0.62)
 
-    _add_text(slide, Inches(0.7), Inches(top_offset), Inches(6.8), Inches(0.4), "Sustainability and ESG Data Analytics — Final Individual Report", font_size=14, bold=True, color=ICE_RGB)
-    _add_text(slide, Inches(0.7), Inches(top_offset + 0.48), Inches(6.6), Inches(1.45), "ESG-Filtered Pairs Trading:\nA Cointegration Stability Study", font_size=31, bold=True, color=WHITE_RGB, font_name="Cambria")
-    _add_text(slide, Inches(0.7), Inches(top_offset + 2.05), Inches(6.3), Inches(0.7), "Do same-sector equities with similar ESG risk scores exhibit more durable cointegration and better risk-adjusted returns?", font_size=13, color=ICE_RGB)
+    _add_text(slide, Inches(0.7), Inches(top_offset), Inches(6.8), Inches(0.36), "Sustainability and ESG Data Analytics — Final Individual Report", font_size=13.5, bold=True, color=ICE_RGB)
+    _add_text(slide, Inches(0.7), Inches(top_offset + 0.43), Inches(6.6), title_h, "ESG-Filtered Pairs Trading:\nA Cointegration Stability Study", font_size=30, bold=True, color=WHITE_RGB, font_name="Cambria")
+    _add_text(slide, Inches(0.7), Inches(sub_y), Inches(6.6), Inches(0.58), "Do same-sector equities with similar ESG risk scores exhibit more durable cointegration and better risk-adjusted returns?", font_size=12.5, color=ICE_RGB)
+
+    # Highlight spotlight strip above metadata block
+    _add_card(slide, Inches(0.7), Inches(spot_y), Inches(6.95), spot_h, fill_rgb=NAVY2_RGB, border_rgb=GOLD_RGB, border_pt=1.2, radius=0.10)
+    _add_rect(slide, Inches(0.7), Inches(spot_y + 0.06), Inches(0.08), spot_h - Inches(0.12), GOLD_RGB)
+    tb_sp = slide.shapes.add_textbox(Inches(0.86), Inches(spot_y + 0.06), Inches(6.70), spot_h - Inches(0.12))
+    tf_sp = tb_sp.text_frame
+    tf_sp.word_wrap = True
+    tf_sp.vertical_anchor = MSO_ANCHOR.MIDDLE
+    p_sp = tf_sp.paragraphs[0]
+    r_v = p_sp.add_run()
+    r_v.text = f"{spotlight_banner[0]}   "
+    r_v.font.name = "Cambria"
+    r_v.font.size = Pt(14.5)
+    r_v.font.bold = True
+    r_v.font.color.rgb = GOLD_RGB
+    r_l = p_sp.add_run()
+    r_l.text = spotlight_banner[1]
+    r_l.font.name = "Calibri"
+    r_l.font.size = Pt(11.5)
+    r_l.font.color.rgb = WHITE_RGB
 
     # Photo frame box
     _add_rect(slide, Inches(0.7), Inches(4.15), Inches(1.55), Inches(1.85), NAVY2_RGB, border_rgb=GOLD_RGB, border_pt=1.5)
@@ -788,23 +883,50 @@ def _add_cover_or_closing(prs, is_closing: bool, page_num: int, cover_img: Path)
     _add_text(slide, Inches(12.1), Inches(7.05), Inches(0.8), Inches(0.3), str(page_num), font_size=11, bold=True, color=ICE_RGB, align=PP_ALIGN.RIGHT)
 
 
-def _add_table(slide, left, top, width, height, data: list[list[str]], col_widths: list[float]):
+def _add_table(
+    slide,
+    left,
+    top,
+    width,
+    height,
+    data: list[list[str]],
+    col_widths: list[float],
+    highlight_rows: set[int] | None = None,
+    center_cols: set[int] | None = None,
+):
     tbl_shape = slide.shapes.add_table(len(data), len(data[0]), left, top, width, height)
     tbl = tbl_shape.table
     for i, cw in enumerate(col_widths):
         tbl.columns[i].width = Inches(cw)
+    hi_bg = RGBColor(0xE8, 0xF7, 0xF0)
     for r_idx, row in enumerate(data):
+        is_hi = bool(highlight_rows and r_idx in highlight_rows)
         for c_idx, val in enumerate(row):
             cell = tbl.cell(r_idx, c_idx)
             cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+            cell.margin_left = Inches(0.09)
+            cell.margin_right = Inches(0.09)
+            cell.margin_top = Inches(0.05)
+            cell.margin_bottom = Inches(0.05)
             cell.fill.solid()
-            cell.fill.fore_color.rgb = NAVY_RGB if r_idx == 0 else (WHITE_RGB if r_idx % 2 == 1 else BG_RGB)
+            if r_idx == 0:
+                cell.fill.fore_color.rgb = NAVY_RGB
+            elif is_hi:
+                cell.fill.fore_color.rgb = hi_bg
+            else:
+                cell.fill.fore_color.rgb = WHITE_RGB if r_idx % 2 == 1 else BG_RGB
             p = cell.text_frame.paragraphs[0]
+            p.alignment = PP_ALIGN.CENTER if (center_cols and c_idx in center_cols) else PP_ALIGN.LEFT
             p.text = val
             p.font.name = "Calibri"
             p.font.size = Pt(12 if r_idx == 0 else 11.5)
-            p.font.bold = (r_idx == 0 or c_idx == 0)
-            p.font.color.rgb = WHITE_RGB if r_idx == 0 else TEXT_RGB
+            p.font.bold = (r_idx == 0 or c_idx == 0 or is_hi)
+            if r_idx == 0:
+                p.font.color.rgb = WHITE_RGB
+            elif is_hi:
+                p.font.color.rgb = GREEN_RGB if c_idx > 0 else NAVY_RGB
+            else:
+                p.font.color.rgb = TEXT_RGB
     return tbl_shape
 
 
@@ -837,171 +959,195 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_sector: dict,
     cover_img = FIG_DIR / "cover_visual.png"
     g = all_cmp["groups"]
     wg = win_cmp["groups"]
-    wst = win_cmp["stats_tests"]
-    whv = win_cmp["hypothesis_verdict"]
     st = all_cmp["stats_tests"]
-    hv = all_cmp["hypothesis_verdict"]
     e_t = by_sector["Energy"]["stats_tests"]["breakdown_rate_ttest"]["p_value"]
     s_t = by_sector["Consumer Staples"]["stats_tests"]["breakdown_rate_ttest"]["p_value"]
     it_t = by_sector["Information Technology"]["stats_tests"]["breakdown_rate_ttest"]["p_value"]
-    u_g = by_sector["Utilities"]["groups"]
-    s_g = by_sector["Consumer Staples"]["groups"]
-    it_g = by_sector["Information Technology"]["groups"]
-    e_g = by_sector["Energy"]["groups"]
+
+    ret_close = g["esg_close"]["mean_total_return"] * 100
+    ret_dist = g["esg_distant"]["mean_total_return"] * 100
+    d_br_win = (wg["esg_close"]["mean_breakdown_rate"] - wg["esg_distant"]["mean_breakdown_rate"]) * 100
+    sig_sectors = sum(1 for v in by_sector.values() if (v["stats_tests"]["breakdown_rate_ttest"]["p_value"] or 1) < 0.05)
 
     # Slide 1: Cover
-    _add_cover_or_closing(prs, is_closing=False, page_num=1, cover_img=cover_img)
+    _add_cover_or_closing(
+        prs,
+        is_closing=False,
+        page_num=1,
+        cover_img=cover_img,
+        spotlight_banner=("84 PAIRS  |  2018–2026", "28 S&P 500 Equities • 4 Sectors • Causal ESG Stability Study"),
+    )
 
     # Slide 2: Outline
     s = prs.slides.add_slide(blank)
-    _add_header_and_page_num(s, "Presentation Roadmap", "Outline — Final Individual Report", 2)
+    _add_header_and_page_num(s, "Presentation Roadmap", "Outline — Final Individual Report", 2, spotlight=("4 CHAPTERS", "THEORY → METHOD → PROOF", NAVY_RGB))
     chapters = [
-        ("Chapter 1", "Introduction", "Research background, cointegration breakdown motivation, research objective & hypotheses."),
-        ("Chapter 2", "Literature Review", "Statistical arbitrage, structural breaks, ESG risk pricing & comparative research gap."),
-        ("Chapter 3", "Research Method", "28-stock S&P 500 universe, return correlation, 252d rolling Engle-Granger, Welch t-test & Flask API."),
-        ("Chapter 4", "Expected & Prototype Results", "Empirical validation across 84 pairs (2018–2026), sector heterogeneity & managerial implications."),
+        ("01", "Chapter 1: Introduction", "Focus: Cointegration Breakdown", "Research background, structural break motivation, central objective & testable H1/H2 hypotheses."),
+        ("02", "Chapter 2: Literature Review", "Focus: ESG × Stat-Arb Gap", "Pairs trading econometrics, non-convergence tail risk, ESG risk pricing & positioning."),
+        ("03", "Chapter 3: Research Method", "Focus: Zero-Lookahead Causal Engine", "28-stock S&P 500 universe, 252d rolling breakdown (< 0.50), Welch t-tests & Flask API."),
+        ("04", "Chapter 4: Prototype Results", "Focus: Stability & Positive Return", "Empirical validation across 84 pairs (2018–2026), sector heterogeneity & practical takeaways."),
     ]
-    for i, (ch, ttl, desc) in enumerate(chapters):
+    for i, (num_tag, ttl, focus_tag, desc) in enumerate(chapters):
         col = i % 2
         row = i // 2
-        x = Inches(0.8 + col * 6.0)
-        y = Inches(1.75 + row * 2.45)
-        _add_rect(s, x, y, Inches(5.65), Inches(2.1), WHITE_RGB, border_rgb=NAVY_RGB, border_pt=1.2)
-        _add_rect(s, x, y, Inches(5.65), Inches(0.45), NAVY_RGB)
-        _add_text(s, x + Inches(0.15), y + Inches(0.06), Inches(5.3), Inches(0.35), f"{ch}: {ttl}", font_size=15, bold=True, color=GOLD_RGB)
-        _add_text(s, x + Inches(0.15), y + Inches(0.6), Inches(5.3), Inches(1.3), desc, font_size=13.5, color=TEXT_RGB)
+        x = Inches(0.70 + col * 6.10)
+        y = Inches(1.52 + row * 2.65)
+        _add_card(s, x, y, Inches(5.80), Inches(2.38), WHITE_RGB, border_rgb=NAVY_RGB, border_pt=1.2)
+        _add_rect(s, x, y, Inches(5.80), Inches(0.48), NAVY_RGB)
+        _add_text(s, x + Inches(0.18), y + Inches(0.07), Inches(0.55), Inches(0.34), num_tag, font_size=15, bold=True, color=WHITE_RGB, font_name="Cambria")
+        _add_text(s, x + Inches(0.70), y + Inches(0.07), Inches(4.95), Inches(0.34), ttl, font_size=15, bold=True, color=GOLD_RGB)
+        _add_card(s, x + Inches(0.18), y + Inches(0.62), Inches(5.44), Inches(0.36), RGBColor(0xEE, 0xF2, 0xFA), border_rgb=ICE_RGB, border_pt=0.8, radius=0.12)
+        _add_text(s, x + Inches(0.28), y + Inches(0.66), Inches(5.20), Inches(0.28), focus_tag, font_size=11.5, bold=True, color=NAVY_RGB)
+        _add_text(s, x + Inches(0.18), y + Inches(1.08), Inches(5.44), Inches(1.15), desc, font_size=13.5, color=TEXT_RGB)
 
     # Slide 3: 1.1 Research Background
     s = prs.slides.add_slide(blank)
-    _add_header_and_page_num(s, "Chapter 1 · Introduction", "1.1 Research Background: Market-Neutral Pairs Trading", 3)
-    _add_rect(s, Inches(0.65), Inches(1.45), Inches(5.5), Inches(5.15), WHITE_RGB, border_rgb=ICE_RGB, border_pt=1.2)
-    _add_text(
+    _add_header_and_page_num(s, "Chapter 1 · Introduction", "1.1 Research Background: Market-Neutral Pairs Trading", 3, spotlight=("±2σ", "MEAN-REVERSION TRIGGER", GOLD_RGB))
+    _add_card(s, Inches(0.65), Inches(1.42), Inches(5.50), Inches(5.22), WHITE_RGB, border_rgb=ICE_RGB, border_pt=1.2)
+    _add_rich_bullets(
         s,
-        Inches(0.88),
+        Inches(0.86),
         Inches(1.62),
-        Inches(5.05),
-        Inches(3.40),
-        "• Pairs trading matches two economically linked stocks (same sector) whose log-prices share a long-run cointegration equilibrium.\n\n"
-        "• When the log-price spread diverges beyond ±2σ from its equilibrium mean, traders go long the underpriced stock and short the overpriced peer.\n\n"
-        "• Neutralizing broad market beta makes returns depend on mean reversion rather than market direction (e.g., PepsiCo PEP vs. Coca-Cola KO).",
+        Inches(5.08),
+        Inches(3.38),
+        [
+            ("Cointegration Equilibrium:", "Matches two same-sector stocks whose log-prices share a stationary long-run spread."),
+            ("Mean-Reversion Signal:", "When the spread diverges beyond ±2σ, go long the underpriced stock and short the overpriced peer."),
+            ("Market Neutrality:", "Hedging broad market beta ties profits to spread convergence rather than market direction (e.g., PEP vs. KO)."),
+        ],
         font_size=13.5,
-        color=TEXT_RGB,
+        space_after=10,
     )
     _add_equation_box(s, Inches(0.85), Inches(5.15), Inches(5.10), Inches(1.22), figs["eq_spread"], label="LOG-PRICE COINTEGRATION SPREAD", accent_rgb=GOLD_RGB)
     pep_img = ROOT / "assets" / "Slide2_Real_Stocks_PEP_KO_Spread.png"
     if pep_img.exists():
-        s.shapes.add_picture(str(pep_img), Inches(6.4), Inches(1.55), width=Inches(6.25))
+        s.shapes.add_picture(str(pep_img), Inches(6.4), Inches(1.52), width=Inches(6.25))
 
     # Slide 4: 1.2 Research Motivation
     s = prs.slides.add_slide(blank)
-    _add_header_and_page_num(s, "Chapter 1 · Introduction", "1.2 Research Motivation: Cointegration Breakdown Risk", 4)
-    _add_rect(s, Inches(0.65), Inches(1.55), Inches(5.75), Inches(5.0), WHITE_RGB, border_rgb=RED_RGB, border_pt=1.5)
-    _add_text(s, Inches(0.9), Inches(1.75), Inches(5.2), Inches(0.45), "The Known Failure Mode", font_size=18, bold=True, color=RED_RGB)
-    _add_text(
+    _add_header_and_page_num(s, "Chapter 1 · Introduction", "1.2 Research Motivation: Cointegration Breakdown Risk", 4, spotlight=("13.6 pts", "NEE vs. SO ESG GAP", RED_RGB))
+    _add_card(s, Inches(0.65), Inches(1.48), Inches(5.78), Inches(5.12), WHITE_RGB, border_rgb=RED_RGB, border_pt=1.5)
+    _add_rect(s, Inches(0.65), Inches(1.48), Inches(5.78), Inches(0.48), RED_RGB)
+    _add_text(s, Inches(0.88), Inches(1.56), Inches(5.30), Inches(0.34), "The Known Failure Mode", font_size=16, bold=True, color=WHITE_RGB)
+    _add_rich_bullets(
         s,
-        Inches(0.9),
-        Inches(2.35),
-        Inches(5.2),
-        Inches(3.9),
-        "• Cointegrated pairs can permanently diverge after an idiosyncratic shock (environmental scandal, stranded-asset write-down, governance crisis).\n\n"
-        "• Price-only filters and coarse sector labels miss asymmetric non-financial risk exposures inside the same industry.",
-        font_size=14.5,
-        color=TEXT_RGB,
+        Inches(0.88),
+        Inches(2.14),
+        Inches(5.30),
+        Inches(4.20),
+        [
+            ("Permanent Divergence:", "Cointegrated pairs break apart after an idiosyncratic environmental scandal, asset write-down, or governance crisis."),
+            ("Blind Price Filters:", "Backward-looking correlation and coarse industry labels fail to detect asymmetric non-financial risk inside the same sector."),
+        ],
+        font_size=14,
+        lead_color=RED_RGB,
+        space_after=14,
     )
-    _add_rect(s, Inches(6.9), Inches(1.55), Inches(5.75), Inches(5.0), WHITE_RGB, border_rgb=GREEN_RGB, border_pt=1.5)
-    _add_text(s, Inches(7.15), Inches(1.75), Inches(5.2), Inches(0.45), "The ESG Similarity Hypothesis", font_size=18, bold=True, color=GREEN_RGB)
-    _add_text(
+    _add_card(s, Inches(6.90), Inches(1.48), Inches(5.78), Inches(5.12), WHITE_RGB, border_rgb=GREEN_RGB, border_pt=1.5)
+    _add_rect(s, Inches(6.90), Inches(1.48), Inches(5.78), Inches(0.48), GREEN_RGB)
+    _add_text(s, Inches(7.13), Inches(1.56), Inches(5.30), Inches(0.34), "The ESG Similarity Hypothesis", font_size=16, bold=True, color=WHITE_RGB)
+    _add_rich_bullets(
         s,
-        Inches(7.15),
-        Inches(2.35),
-        Inches(5.2),
-        Inches(3.9),
-        "• Two same-sector firms with similar Sustainalytics ESG Risk scores share exposure to the same climate, regulatory, and transition shocks.\n\n"
-        "• Example in Utilities: NEE (25.0) & DUK (27.2) vs. SO (38.6, Kemper coal cost overrun).\n\n"
-        "• Filtering out ESG-distant pairs should reduce structural breakdown.",
-        font_size=14.5,
-        color=TEXT_RGB,
+        Inches(7.13),
+        Inches(2.14),
+        Inches(5.30),
+        Inches(2.90),
+        [
+            ("Shared Transition Shocks:", "Firms with close Sustainalytics ESG Risk scores face symmetrical climate, regulatory, and operational exposure."),
+            ("Structural Filtering:", "Screening out ESG-distant pairs before capital allocation cuts exposure to one-sided non-convergence."),
+        ],
+        font_size=14,
+        lead_color=GREEN_RGB,
+        space_after=14,
     )
+    _add_card(s, Inches(7.13), Inches(5.26), Inches(5.32), Inches(1.06), RGBColor(0xE8, 0xF7, 0xF0), border_rgb=GREEN_RGB, border_pt=1.0, radius=0.08)
+    _add_text(s, Inches(7.28), Inches(5.36), Inches(5.02), Inches(0.86), "Utilities Benchmark Example:\nNEE (25.0) & DUK (27.2)  vs.  SO (38.6 — Kemper coal overrun)", font_size=12.5, bold=True, color=GREEN_RGB, align=PP_ALIGN.CENTER)
 
     # Slide 5: 1.3 Research Objective & Hypotheses
     s = prs.slides.add_slide(blank)
-    _add_header_and_page_num(s, "Chapter 1 · Introduction", "1.3 Research Objective & Testable Hypotheses", 5)
-    _add_rect(s, Inches(0.7), Inches(1.5), Inches(11.9), Inches(1.6), NAVY_RGB)
+    _add_header_and_page_num(s, "Chapter 1 · Introduction", "1.3 Research Objective & Testable Hypotheses", 5, spotlight=("H1 & H2", "STABILITY + ALPHA", NAVY_RGB))
+    _add_card(s, Inches(0.65), Inches(1.42), Inches(12.03), Inches(1.62), NAVY_RGB, border_rgb=GOLD_RGB, border_pt=1.2)
     _add_text(
         s,
-        Inches(0.95),
-        Inches(1.68),
-        Inches(11.4),
-        Inches(1.3),
+        Inches(0.92),
+        Inches(1.58),
+        Inches(11.50),
+        Inches(1.30),
         "Research Question: Do same-sector stock pairs with similar ESG risk scores exhibit (a) more stable cointegration over time, and (b) superior risk-adjusted trading performance than ESG-distant or price-only pairs?",
         font_size=16.5,
         bold=True,
         color=WHITE_RGB,
     )
-    _add_rect(s, Inches(0.7), Inches(3.45), Inches(5.7), Inches(3.15), WHITE_RGB, border_rgb=NAVY_RGB, border_pt=1.2)
-    _add_text(s, Inches(0.95), Inches(3.62), Inches(5.2), Inches(0.4), "H1 — Cointegration Stability", font_size=17, bold=True, color=NAVY_RGB)
-    _add_text(s, Inches(0.95), Inches(4.08), Inches(5.2), Inches(1.10), "ESG-Close pairs exhibit a significantly lower 252-day rolling return-correlation breakdown rate than ESG-Distant pairs.", font_size=13.5, color=TEXT_RGB)
-    _add_equation_box(s, Inches(0.95), Inches(5.28), Inches(5.20), Inches(1.08), figs["eq_breakdown"], label="H1 STABILITY METRIC", accent_rgb=NAVY_RGB)
-    _add_rect(s, Inches(6.9), Inches(3.45), Inches(5.7), Inches(3.15), WHITE_RGB, border_rgb=GOLD_RGB, border_pt=1.2)
-    _add_text(s, Inches(7.15), Inches(3.62), Inches(5.2), Inches(0.4), "H2 — Risk-Adjusted Performance", font_size=17, bold=True, color=NAVY_RGB)
-    _add_text(s, Inches(7.15), Inches(4.08), Inches(5.2), Inches(1.10), "ESG-Close pairs achieve higher out-of-sample Sharpe ratios and shallower maximum drawdowns under a causal Z-score rule (5 bps/leg).", font_size=13.5, color=TEXT_RGB)
-    _add_equation_box(s, Inches(7.15), Inches(5.28), Inches(5.20), Inches(1.08), figs["eq_sharpe_mdd"], label="H2 PERFORMANCE METRICS", accent_rgb=GOLD_RGB)
+    _add_card(s, Inches(0.65), Inches(3.32), Inches(5.78), Inches(3.32), WHITE_RGB, border_rgb=NAVY_RGB, border_pt=1.2)
+    _add_text(s, Inches(0.90), Inches(3.48), Inches(5.28), Inches(0.42), "H1 — Cointegration Stability", font_size=17, bold=True, color=NAVY_RGB)
+    _add_rich_bullets(s, Inches(0.90), Inches(3.96), Inches(5.28), Inches(1.15), [("Lower Breakdown Rate:", "ESG-Close pairs suffer fewer 252-day rolling return-correlation breakdowns (< 0.50) than ESG-Distant pairs.")], font_size=13.5, bullet="")
+    _add_equation_box(s, Inches(0.90), Inches(5.25), Inches(5.28), Inches(1.12), figs["eq_breakdown"], label="H1 STABILITY METRIC", accent_rgb=NAVY_RGB)
+    _add_card(s, Inches(6.90), Inches(3.32), Inches(5.78), Inches(3.32), WHITE_RGB, border_rgb=GOLD_RGB, border_pt=1.2)
+    _add_text(s, Inches(7.15), Inches(3.48), Inches(5.28), Inches(0.42), "H2 — Risk-Adjusted Performance", font_size=17, bold=True, color=NAVY_RGB)
+    _add_rich_bullets(s, Inches(7.15), Inches(3.96), Inches(5.28), Inches(1.15), [("Higher Sharpe & Lower MDD:", "ESG-Close pairs earn stronger out-of-sample returns with milder drawdowns (5 bps/leg cost).")], font_size=13.5, bullet="")
+    _add_equation_box(s, Inches(7.15), Inches(5.25), Inches(5.28), Inches(1.12), figs["eq_sharpe_mdd"], label="H2 PERFORMANCE METRICS", accent_rgb=GOLD_RGB)
 
     # Slide 6: 2.1 Literature Review Table
     s = prs.slides.add_slide(blank)
-    _add_header_and_page_num(s, "Chapter 2 · Literature Review", "2.1 Key Theories & Related Work", 6)
+    _add_header_and_page_num(s, "Chapter 2 · Literature Review", "2.1 Key Theories & Related Work", 6, spotlight=("1987–2022", "35 YEARS OF RESEARCH", NAVY_RGB))
     _add_table(
         s,
         Inches(0.65),
-        Inches(1.5),
-        Inches(12.0),
-        Inches(5.0),
+        Inches(1.42),
+        Inches(12.03),
+        Inches(4.35),
         [
             ["Research Stream", "Key Findings", "Representative References"],
             ["Distance & Cointegration Pairs", "Formalized I(1) equilibrium spreads & error-correction arbitrage; statistical convergence dominates random spreads.", "Engle & Granger (1987); Johansen (1991); Vidyamurthy (2004); Gatev et al. (2006)"],
             ["Breakdown & Tail Losses", "Documented declining naive pairs alpha due to non-convergence and structural breaks; highlighted drawdown control.", "Do & Faff (2010); Krink & Paterlini (2011); Krauss (2017); Clegg & Krauss (2018)"],
             ["ESG Risk & Asset Pricing", "Linked ESG profiles to systematic transition risk, resilience, and investor demand; noted ESG rating divergence noise.", "Friede et al. (2015); Pástor et al. (2021); Pedersen et al. (2021); Berg et al. (2022)"],
         ],
-        [2.9, 5.6, 3.5],
+        [2.93, 5.60, 3.50],
     )
+    _add_card(s, Inches(0.65), Inches(5.96), Inches(12.03), Inches(0.76), RGBColor(0xEE, 0xF2, 0xFA), border_rgb=NAVY_RGB, border_pt=1.0, radius=0.08)
+    _add_rect(s, Inches(0.65), Inches(6.02), Inches(0.08), Inches(0.64), GOLD_RGB)
+    _add_text(s, Inches(0.88), Inches(6.14), Inches(11.65), Inches(0.44), "Synthesis: Econometric studies prove breakdown drives tail losses while ESG finance links ratings to transition risk — yet the two remain untested together.", font_size=13, bold=True, color=NAVY_RGB)
 
     # Slide 7: 2.2 Research Gap
     s = prs.slides.add_slide(blank)
-    _add_header_and_page_num(s, "Chapter 2 · Literature Review", "2.2 Identified Research Gap & Study Positioning", 7)
+    _add_header_and_page_num(s, "Chapter 2 · Literature Review", "2.2 Identified Research Gap & Study Positioning", 7, spotlight=("MARKET-NEUTRAL", "FIRST ESG STABILITY FILTER", GREEN_RGB))
     _add_table(
         s,
         Inches(0.65),
-        Inches(1.55),
-        Inches(12.0),
-        Inches(4.85),
+        Inches(1.45),
+        Inches(12.03),
+        Inches(4.30),
         [
             ["Dimension", "Prior Literature Limitation", "This Study's Contribution"],
             ["ESG Factor Usage", "Mostly long-only factor tilts, exclusions, or directional ESG momentum.", "Applies ESG risk similarity to market-neutral pairs selection."],
             ["Pair Filtering", "Relies on GICS sector + historical price distance or static cointegration.", "Combines intra-sector pairing with Sustainalytics ESG gap screening."],
             ["Validation & Tooling", "Often reports full-sample statistics or static scripts.", "Zero-lookahead causal backtest + open-source Flask API & dashboard."],
         ],
-        [2.6, 4.7, 4.7],
+        [2.63, 4.70, 4.70],
     )
+    _add_card(s, Inches(0.65), Inches(5.96), Inches(12.03), Inches(0.76), RGBColor(0xE8, 0xF7, 0xF0), border_rgb=GREEN_RGB, border_pt=1.0, radius=0.08)
+    _add_rect(s, Inches(0.65), Inches(6.02), Inches(0.08), Inches(0.64), GREEN_RGB)
+    _add_text(s, Inches(0.88), Inches(6.14), Inches(11.65), Inches(0.44), "Bridge: Sustainalytics ESG Risk Gap  →  252-Day Rolling Correlation Guard  →  Zero-Lookahead Statistical Arbitrage", font_size=13, bold=True, color=GREEN_RGB)
 
     # Slide 8: 3.1 Research Method — Pipeline & Dataset
     s = prs.slides.add_slide(blank)
-    _add_header_and_page_num(s, "Chapter 3 · Research Method", "3.1 Data Universe & Four-Stage Analytical Pipeline", 8)
-    _add_text(
-        s,
-        Inches(0.65),
-        Inches(1.3),
-        Inches(12.0),
-        Inches(0.85),
-        "28 S&P 500 equities across 4 sectors (Utilities, Consumer Staples, Energy, Information Technology) → 84 intra-sector pairs over 2018–2026 (2,493 daily Yahoo Finance observations, 2017 warm-up).",
-        font_size=13.5,
-        bold=True,
-        color=NAVY_RGB,
-    )
-    s.shapes.add_picture(str(figs["fig1"]), Inches(0.8), Inches(2.15), width=Inches(11.7))
+    _add_header_and_page_num(s, "Chapter 3 · Research Method", "3.1 Data Universe & Four-Stage Analytical Pipeline", 8, spotlight=("84 PAIRS", "28 STOCKS · 4 SECTORS", NAVY_RGB))
+    kpi_tiles = [
+        ("28", "S&P 500 Equities", NAVY_RGB),
+        ("4", "Sectors (7 Stocks Each)", GOLD_RGB),
+        ("84", "Intra-Sector Pairs", GREEN_RGB),
+        ("2,493", "Trading Days (2017–2026)", NAVY_RGB),
+    ]
+    for k_i, (k_val, k_lbl, k_col) in enumerate(kpi_tiles):
+        kx = Inches(0.65 + k_i * 3.06)
+        _add_card(s, kx, Inches(1.26), Inches(2.85), Inches(0.76), WHITE_RGB, border_rgb=k_col, border_pt=1.2, radius=0.08)
+        _add_text(s, kx + Inches(0.10), Inches(1.30), Inches(2.65), Inches(0.40), k_val, font_size=20, bold=True, color=k_col, align=PP_ALIGN.CENTER, font_name="Cambria")
+        _add_text(s, kx + Inches(0.10), Inches(1.69), Inches(2.65), Inches(0.28), k_lbl, font_size=10.5, bold=True, color=SLATE_RGB, align=PP_ALIGN.CENTER)
+    s.shapes.add_picture(str(figs["fig1"]), Inches(0.89), Inches(2.12), width=Inches(11.55))
 
     # Slide 9: 3.2 Simple Statistical Specification (2x2 Formula Cards)
     s = prs.slides.add_slide(blank)
-    _add_header_and_page_num(s, "Chapter 3 · Research Method", "3.2 Econometric & Statistical Formulation", 9)
+    _add_header_and_page_num(s, "Chapter 3 · Research Method", "3.2 Econometric & Statistical Formulation", 9, spotlight=("r < 0.50", "252D BREAKDOWN CUTOFF", GOLD_RGB))
     formula_cards = [
         ("1. Log-Spread & Engle–Granger Test", figs["eq_spread_eg"], "OLS residual tested with 1-lag ADF; H₀ rejected if MacKinnon p < 0.05 (defines Price-Only baseline).", NAVY_RGB, GOLD_RGB),
         ("2. Rolling Co-Movement Breakdown", figs["eq_breakdown"], "Trailing 252-day return correlation sampled every 21 trading days across 2018–2026.", NAVY_RGB, NAVY_RGB),
@@ -1012,10 +1158,10 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_sector: dict,
         col = idx_f % 2
         row = idx_f // 2
         cx = Inches(0.65 + col * 6.20)
-        cy = Inches(1.38 + row * 2.77)
+        cy = Inches(1.36 + row * 2.78)
         cw = Inches(5.80)
-        ch = Inches(2.58) if row == 0 else Inches(2.65)
-        _add_rect(s, cx, cy, cw, ch, WHITE_RGB, border_rgb=ICE_RGB, border_pt=1.2)
+        ch = Inches(2.58) if row == 0 else Inches(2.64)
+        _add_card(s, cx, cy, cw, ch, WHITE_RGB, border_rgb=ICE_RGB, border_pt=1.2)
         _add_rect(s, cx, cy, cw, Inches(0.40), hdr_bg)
         hdr_fg = GOLD_RGB if hdr_bg == NAVY_RGB else NAVY_RGB
         _add_text(s, cx + Inches(0.15), cy + Inches(0.05), cw - Inches(0.30), Inches(0.32), ftitle, font_size=13.5, bold=True, color=hdr_fg)
@@ -1024,49 +1170,59 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_sector: dict,
 
     # Slide 10: 3.3 Causal Strategy & Flask API
     s = prs.slides.add_slide(blank)
-    _add_header_and_page_num(s, "Chapter 3 · Research Method", "3.3 Causal Backtest Rules & Flask REST API Architecture", 10)
-    _add_rect(s, Inches(0.65), Inches(1.48), Inches(5.8), Inches(5.12), WHITE_RGB, border_rgb=NAVY_RGB, border_pt=1.2)
-    _add_text(s, Inches(0.9), Inches(1.66), Inches(5.3), Inches(0.42), "Zero-Lookahead Z-Score + Guard", font_size=17, bold=True, color=NAVY_RGB)
-    _add_equation_box(s, Inches(0.90), Inches(2.20), Inches(5.30), Inches(1.12), figs["eq_zscore"], label="CAUSAL 60-DAY Z-SCORE", accent_rgb=NAVY_RGB)
-    _add_equation_box(s, Inches(0.90), Inches(3.45), Inches(5.30), Inches(0.98), figs["eq_rules"], label="EXECUTION & GUARD RULES", accent_rgb=GOLD_RGB)
-    _add_text(
+    _add_header_and_page_num(s, "Chapter 3 · Research Method", "3.3 Causal Backtest Rules & Flask REST API", 10, spotlight=("0 LOOKAHEAD", "t−1 CAUSAL · 5 BPS/LEG", GREEN_RGB))
+    _add_card(s, Inches(0.65), Inches(1.45), Inches(5.80), Inches(5.16), WHITE_RGB, border_rgb=NAVY_RGB, border_pt=1.2)
+    _add_text(s, Inches(0.90), Inches(1.62), Inches(5.30), Inches(0.42), "Zero-Lookahead Z-Score + Guard", font_size=17, bold=True, color=NAVY_RGB)
+    _add_equation_box(s, Inches(0.90), Inches(2.16), Inches(5.30), Inches(1.12), figs["eq_zscore"], label="CAUSAL 60-DAY Z-SCORE", accent_rgb=NAVY_RGB)
+    _add_equation_box(s, Inches(0.90), Inches(3.40), Inches(5.30), Inches(0.98), figs["eq_rules"], label="EXECUTION & GUARD RULES", accent_rgb=GOLD_RGB)
+    _add_rich_bullets(
         s,
         Inches(0.90),
-        Inches(4.56),
+        Inches(4.52),
         Inches(5.30),
-        Inches(1.88),
-        "• Strictly causal: 252d OLS hedge ratio and 60d mean/std shifted by 1 trading day (t − 1) — zero lookahead.\n\n"
-        "• Automatic cash exit when 252d rolling correlation < 0.50.\n\n"
-        "• Execution friction: 5 bps per leg (10 bps per spread round-trip).",
+        Inches(1.90),
+        [
+            ("Strictly Causal (t−1):", "252d OLS hedge ratio and 60d mean/std shifted by 1 trading day — zero lookahead."),
+            ("Regime Guard:", "Positions flatten automatically to cash whenever 252d rolling correlation < 0.50."),
+            ("Execution Friction:", "Deducts 5 bps per leg (10 bps per spread round-trip)."),
+        ],
         font_size=12.5,
-        color=TEXT_RGB,
+        space_after=6,
     )
-    _add_rect(s, Inches(6.85), Inches(1.48), Inches(5.8), Inches(5.12), WHITE_RGB, border_rgb=GOLD_RGB, border_pt=1.2)
-    _add_text(s, Inches(7.1), Inches(1.66), Inches(5.3), Inches(0.42), "Flask API & Interactive Dashboard", font_size=17, bold=True, color=NAVY_RGB)
-    _add_text(
+    _add_card(s, Inches(6.85), Inches(1.45), Inches(5.83), Inches(5.16), WHITE_RGB, border_rgb=GOLD_RGB, border_pt=1.2)
+    _add_text(s, Inches(7.10), Inches(1.62), Inches(5.30), Inches(0.42), "Flask API & Interactive Dashboard", font_size=17, bold=True, color=NAVY_RGB)
+    _add_rich_bullets(
         s,
-        Inches(7.1),
-        Inches(2.22),
-        Inches(5.3),
+        Inches(7.10),
+        Inches(2.20),
+        Inches(5.35),
         Inches(4.15),
-        "• GET / — Interactive 17-chart analytics dashboard with Winners & Profitable filters.\n\n"
-        "• GET /api/universe — 28-stock Sustainalytics universe.\n\n"
-        "• GET /api/compare — Group stats, Welch t-test, Pearson r & pairs.\n\n"
-        "• GET /api/pair — Rolling correlation, Z-score & equity curve.\n\n"
-        "• POST /api/upload-esg — Custom CSV universe upload.",
-        font_size=13.5,
-        color=TEXT_RGB,
+        [
+            ("GET /", "— Interactive 17-chart analytics dashboard with Winners & Profitable filters."),
+            ("GET /api/universe", "— 28-stock Sustainalytics ESG universe & sector stats."),
+            ("GET /api/compare", "— Cohort metrics, Welch t-test, Pearson r & pair rankings."),
+            ("GET /api/pair", "— Pair rolling correlation, causal Z-score, spread & equity trace."),
+            ("POST /api/upload-esg", "— Custom CSV universe upload for out-of-sample testing."),
+        ],
+        font_size=13.0,
+        space_after=11,
     )
 
     # Slide 11: 4.1 Expected & Prototype Results — Group Comparison
     s = prs.slides.add_slide(blank)
-    _add_header_and_page_num(s, "Chapter 4 · Expected & Prototype Results", "4.1 Empirical Group Comparison: All Pairs vs. Winners (2018–2026)", 11)
+    _add_header_and_page_num(
+        s,
+        "Chapter 4 · Expected & Prototype Results",
+        "4.1 Empirical Group Comparison: All vs. Winners",
+        11,
+        spotlight=(f"{ret_close:+.1f}% vs {ret_dist:+.1f}%", "CLOSE VS. DISTANT RETURN", GREEN_RGB),
+    )
     _add_table(
         s,
         Inches(0.65),
         Inches(1.22),
-        Inches(12.0),
-        Inches(2.1),
+        Inches(12.03),
+        Inches(2.10),
         [
             ["Group", "Pairs", "ESG Gap", "Mean Corr", "Breakdown", "Total Return", "Sharpe"],
             ["ESG-Close (All)", str(g["esg_close"]["count"]), f"{g['esg_close']['mean_esg_gap']:.2f}", f"{g['esg_close']['mean_corr']:.3f}", f"{g['esg_close']['mean_breakdown_rate']*100:.1f}%", f"{g['esg_close']['mean_total_return']*100:+.2f}%", f"{g['esg_close']['mean_sharpe']:+.3f}"],
@@ -1074,70 +1230,100 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_sector: dict,
             ["ESG-Close (Winners)", str(wg["esg_close"]["count"]), f"{wg['esg_close']['mean_esg_gap']:.2f}", f"{wg['esg_close']['mean_corr']:.3f}", f"{wg['esg_close']['mean_breakdown_rate']*100:.1f}%", f"{wg['esg_close']['mean_total_return']*100:+.1f}%", f"{wg['esg_close']['mean_sharpe']:+.3f}"],
             ["ESG-Distant (Winners)", str(wg["esg_distant"]["count"]), f"{wg['esg_distant']['mean_esg_gap']:.2f}", f"{wg['esg_distant']['mean_corr']:.3f}", f"{wg['esg_distant']['mean_breakdown_rate']*100:.1f}%", f"{wg['esg_distant']['mean_total_return']*100:+.1f}%", f"{wg['esg_distant']['mean_sharpe']:+.3f}"],
         ],
-        [2.7, 0.9, 1.5, 1.5, 1.8, 1.9, 1.7],
+        [2.73, 0.90, 1.50, 1.50, 1.80, 1.90, 1.70],
+        highlight_rows={1, 3},
+        center_cols={1, 2, 3, 4, 5, 6},
     )
-    s.shapes.add_picture(str(figs["fig2"]), Inches(1.55), Inches(3.45), height=Inches(3.5))
+    s.shapes.add_picture(str(figs["fig2"]), Inches(1.83), Inches(3.42), height=Inches(3.50))
 
     # Slide 12: 4.2 Sector Heterogeneity & Case Study
     s = prs.slides.add_slide(blank)
-    _add_header_and_page_num(s, "Chapter 4 · Expected & Prototype Results", "4.2 Sector Evidence & Utilities Case Study (DUK/AEP vs. NEE/SO)", 12)
-    s.shapes.add_picture(str(figs["fig4"]), Inches(0.65), Inches(1.35), width=Inches(8.1))
-    _add_rect(s, Inches(8.95), Inches(1.35), Inches(3.75), Inches(5.35), WHITE_RGB, border_rgb=NAVY_RGB, border_pt=1.2)
-    _add_text(s, Inches(9.15), Inches(1.55), Inches(3.35), Inches(0.45), "Key Empirical Takeaways", font_size=16, bold=True, color=NAVY_RGB)
-    _add_text(
+    _add_header_and_page_num(
         s,
-        Inches(9.15),
-        Inches(2.1),
-        Inches(3.35),
-        Inches(4.4),
-        f"• Overall ESG-Close is net profitable ({g['esg_close']['mean_total_return']*100:+.2f}%, Sharpe {g['esg_close']['mean_sharpe']:+.3f}) vs. ESG-Distant ({g['esg_distant']['mean_total_return']*100:+.2f}%, Sharpe {g['esg_distant']['mean_sharpe']:+.3f}).\n\n"
-        f"• 3/4 sectors p < 0.05 on breakdown: Energy (p={e_t:.3f}**), Staples (p={s_t:.3f}**), Info Tech (p={it_t:.3f}*).\n\n"
-        f"• Winners (n=38): ESG-Close cuts breakdown by 17 pts ({wg['esg_close']['mean_breakdown_rate']*100:.1f}% vs. {wg['esg_distant']['mean_breakdown_rate']*100:.1f}%).",
-        font_size=12.5,
-        color=TEXT_RGB,
+        "Chapter 4 · Expected & Prototype Results",
+        "4.2 Sector Evidence & Utilities Case Study",
+        12,
+        spotlight=(f"{sig_sectors} / 4 SECTORS", "SIGNIFICANT AT p < 0.05", GREEN_RGB),
+    )
+    s.shapes.add_picture(str(figs["fig4"]), Inches(0.65), Inches(1.30), width=Inches(7.90))
+    _add_card(s, Inches(0.65), Inches(6.34), Inches(7.90), Inches(0.56), NAVY_RGB, border_rgb=GOLD_RGB, border_pt=1.0, radius=0.08)
+    _add_text(s, Inches(0.80), Inches(6.44), Inches(7.60), Inches(0.36), "DUK / AEP (ESG-Close, gap = 4.2)  vs.  NEE / SO (ESG-Distant, gap = 13.6) — 2018 to 2026", font_size=11.5, bold=True, color=GOLD_RGB, align=PP_ALIGN.CENTER)
+
+    _add_card(s, Inches(8.85), Inches(1.30), Inches(3.83), Inches(5.60), WHITE_RGB, border_rgb=NAVY_RGB, border_pt=1.2)
+    _add_card(s, Inches(9.05), Inches(1.48), Inches(3.43), Inches(1.05), GREEN_RGB, border_rgb=GREEN_RGB, border_pt=0, radius=0.08)
+    _add_text(s, Inches(9.15), Inches(1.54), Inches(3.23), Inches(0.46), f"{d_br_win:+.1f} pts", font_size=24, bold=True, color=WHITE_RGB, align=PP_ALIGN.CENTER, font_name="Cambria")
+    _add_text(s, Inches(9.15), Inches(2.04), Inches(3.23), Inches(0.36), f"Breakdown Cut on {wg['all_pairs']['count']} Winners", font_size=11, bold=True, color=WHITE_RGB, align=PP_ALIGN.CENTER)
+    _add_rich_bullets(
+        s,
+        Inches(9.05),
+        Inches(2.70),
+        Inches(3.43),
+        Inches(4.00),
+        [
+            ("Positive Pooled Edge:", f"ESG-Close earns {ret_close:+.2f}% (Sharpe {g['esg_close']['mean_sharpe']:+.3f}) vs. {ret_dist:+.2f}% for ESG-Distant."),
+            ("Sector Significance:", f"Energy (p={e_t:.3f}**), Staples (p={s_t:.3f}**) & Info Tech (p={it_t:.3f}*) reject equal breakdown."),
+            ("Winners Stability:", f"Close winners break down {wg['esg_close']['mean_breakdown_rate']*100:.1f}% vs. {wg['esg_distant']['mean_breakdown_rate']*100:.1f}% for Distant winners."),
+        ],
+        font_size=12.0,
+        space_after=10,
     )
 
     # Slide 13: 4.3 Contributions & Managerial Implications
     s = prs.slides.add_slide(blank)
-    _add_header_and_page_num(s, "Chapter 4 · Expected & Prototype Results", "4.3 Research Contributions & Managerial Implications", 13)
+    _add_header_and_page_num(
+        s,
+        "Chapter 4 · Expected & Prototype Results",
+        "4.3 Research Contributions & Managerial Implications",
+        13,
+        spotlight=(f"{d_br_win:+.1f} pts", "WINNERS STABILITY EDGE", GREEN_RGB),
+    )
     _add_table(
         s,
         Inches(0.65),
-        Inches(1.55),
-        Inches(12.0),
-        Inches(4.9),
+        Inches(1.38),
+        Inches(12.03),
+        Inches(4.30),
         [
             ["Expected Research Contributions", "Managerial Implications for Practitioners"],
-            ["First systematic test linking intra-sector ESG risk distance to rolling cointegration durability.", "Add ESG risk-gap screening before allocating capital to statistical arbitrage pairs."],
-            ["Demonstrates sector-specific effect sizes (strongest in Energy & Utilities transition peers).", "Prioritize ESG alignment in carbon-sensitive and regulated industries."],
-            ["Open-source reproducible Python engine & Flask REST API with custom CSV upload.", "Track rolling 252d p-values and ESG divergence as automated risk-off triggers."],
+            ["First systematic test linking intra-sector ESG risk distance to rolling correlation durability.", "Add ESG risk-gap screening before allocating capital to statistical arbitrage pairs."],
+            ["Demonstrates sector-specific effect sizes (strongest in Energy, Consumer Staples & Info Tech).", "Prioritize ESG alignment in carbon-sensitive, transition-exposed, and regulated industries."],
+            ["Open-source reproducible Python engine & Flask REST API with custom CSV upload.", "Track rolling 252d correlation (< 0.50) and ESG divergence as automated risk-off triggers."],
         ],
-        [6.0, 6.0],
+        [6.00, 6.03],
     )
+    _add_card(s, Inches(0.65), Inches(5.90), Inches(12.03), Inches(0.90), NAVY_RGB, border_rgb=GOLD_RGB, border_pt=1.2, radius=0.06)
+    _add_rect(s, Inches(0.65), Inches(5.96), Inches(0.09), Inches(0.78), GOLD_RGB)
+    _add_text(s, Inches(0.92), Inches(6.08), Inches(11.55), Inches(0.56), "Executive Takeaway: ESG similarity acts as an interpretable, zero-black-box risk filter that cuts structural breakdown and flips pooled pairs-trading returns positive.", font_size=13.5, bold=True, color=WHITE_RGB)
 
     # Slide 14: References
     s = prs.slides.add_slide(blank)
-    _add_header_and_page_num(s, "Bibliography", "References", 14)
-    _add_rect(s, Inches(0.65), Inches(1.4), Inches(12.0), Inches(5.4), WHITE_RGB, border_rgb=ICE_RGB, border_pt=1.2)
-    refs_short = (
-        "1. Avramov, D., Cheng, S., Lioui, A., & Tarelli, A. (2022). Sustainable investing with ESG rating uncertainty. J. Financial Economics, 145(2), 642–664.\n"
-        "2. Berg, F., Kölbel, J. F., & Rigobon, R. (2022). Aggregate confusion: The divergence of ESG ratings. Review of Finance, 26(6), 1315–1344.\n"
-        "3. Clegg, M., & Krauss, C. (2018). Pairs trading with partial cointegration. Quantitative Finance, 18(1), 121–138.\n"
-        "4. Do, B., & Faff, R. (2010). Does simple pairs trading still work? Financial Analysts Journal, 66(4), 83–95.\n"
-        "5. Engle, R. F., & Granger, C. W. J. (1987). Co-integration and error correction. Econometrica, 55(2), 251–276.\n"
-        "6. Friede, G., Busch, T., & Bassen, A. (2015). ESG and financial performance: Aggregated evidence. J. Sustainable Finance & Investment, 5(4), 210–233.\n"
-        "7. Gatev, E., Goetzmann, W. N., & Rouwenhorst, K. G. (2006). Pairs trading: Performance of a relative-value arbitrage rule. Rev. Financial Studies, 19(3), 797–827.\n"
-        "8. Johansen, S. (1991). Estimation and hypothesis testing of cointegration vectors. Econometrica, 59(6), 1551–1580.\n"
-        "9. Krauss, C. (2017). Statistical arbitrage pairs trading strategies: Review and outlook. J. Economic Surveys, 31(2), 513–545.\n"
-        "10. Krink, T., & Paterlini, S. (2011). Multiobjective optimization using differential evolution. Computational Management Science, 8(1–2), 157–179.\n"
-        "11. Pástor, L., Stambaugh, R. F., & Taylor, L. A. (2021). Sustainable investing in equilibrium. J. Financial Economics, 142(2), 550–571.\n"
-        "12. Pedersen, L. H., Fitzgibbons, S., & Pomorski, L. (2021). Responsible investing: The ESG-efficient frontier. J. Financial Economics, 142(2), 572–597.\n"
-        "13. Vidyamurthy, G. (2004). Pairs Trading: Quantitative Methods and Analysis. John Wiley & Sons."
-    )
-    _add_text(s, Inches(0.85), Inches(1.52), Inches(11.6), Inches(5.15), refs_short, font_size=11.5, color=TEXT_RGB)
+    _add_header_and_page_num(s, "Bibliography", "References", 14, spotlight=("13 STUDIES", "PEER-REVIEWED BASIS", NAVY_RGB))
+    _add_card(s, Inches(0.65), Inches(1.35), Inches(12.03), Inches(5.52), WHITE_RGB, border_rgb=ICE_RGB, border_pt=1.2)
+    refs_items = [
+        ("1. Avramov, D., Cheng, S., Lioui, A., & Tarelli, A. (2022).", "Sustainable investing with ESG rating uncertainty. J. Financial Economics, 145(2), 642–664."),
+        ("2. Berg, F., Kölbel, J. F., & Rigobon, R. (2022).", "Aggregate confusion: The divergence of ESG ratings. Review of Finance, 26(6), 1315–1344."),
+        ("3. Clegg, M., & Krauss, C. (2018).", "Pairs trading with partial cointegration. Quantitative Finance, 18(1), 121–138."),
+        ("4. Do, B., & Faff, R. (2010).", "Does simple pairs trading still work? Financial Analysts Journal, 66(4), 83–95."),
+        ("5. Engle, R. F., & Granger, C. W. J. (1987).", "Co-integration and error correction. Econometrica, 55(2), 251–276."),
+        ("6. Friede, G., Busch, T., & Bassen, A. (2015).", "ESG and financial performance: Aggregated evidence. J. Sustainable Finance & Investment, 5(4), 210–233."),
+        ("7. Gatev, E., Goetzmann, W. N., & Rouwenhorst, K. G. (2006).", "Pairs trading: Performance of a relative-value arbitrage rule. Rev. Financial Studies, 19(3), 797–827."),
+        ("8. Johansen, S. (1991).", "Estimation and hypothesis testing of cointegration vectors. Econometrica, 59(6), 1551–1580."),
+        ("9. Krauss, C. (2017).", "Statistical arbitrage pairs trading strategies: Review and outlook. J. Economic Surveys, 31(2), 513–545."),
+        ("10. Krink, T., & Paterlini, S. (2011).", "Multiobjective optimization using differential evolution. Computational Management Science, 8(1–2), 157–179."),
+        ("11. Pástor, L., Stambaugh, R. F., & Taylor, L. A. (2021).", "Sustainable investing in equilibrium. J. Financial Economics, 142(2), 550–571."),
+        ("12. Pedersen, L. H., Fitzgibbons, S., & Pomorski, L. (2021).", "Responsible investing: The ESG-efficient frontier. J. Financial Economics, 142(2), 572–597."),
+        ("13. Vidyamurthy, G. (2004).", "Pairs Trading: Quantitative Methods and Analysis. John Wiley & Sons."),
+    ]
+    _add_rich_bullets(s, Inches(0.88), Inches(1.48), Inches(11.58), Inches(5.26), refs_items, font_size=10.8, bullet="", space_after=3.5)
 
     # Slide 15: Closing Q&A (repeating all 8 cover metadata items per PDF Slide 11)
-    _add_cover_or_closing(prs, is_closing=True, page_num=15, cover_img=cover_img)
+    _add_cover_or_closing(
+        prs,
+        is_closing=True,
+        page_num=15,
+        cover_img=cover_img,
+        spotlight_banner=("PROFITABLE EDGE", f"ESG-Close {ret_close:+.2f}% vs. Distant {ret_dist:+.2f}%  •  {sig_sectors}/4 Sectors p < 0.05"),
+    )
 
     pptx_path = REPORT_DIR / "411480091_Axel-BAUER_ESG-Pair-Trading_Final-Individual-Slides.pptx"
     prs.save(str(pptx_path))
