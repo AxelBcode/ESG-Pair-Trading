@@ -15,6 +15,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from PIL import Image as PILImage
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
@@ -79,6 +80,41 @@ def compute_all_empirical_data():
     pair_close = analyze_pair(sub_p["DUK"], sub_p["AEP"], window=252, step=21, entry_z=2.0, exit_z=0.5, cost_bps=5.0)
     pair_dist = analyze_pair(sub_p["NEE"], sub_p["SO"], window=252, step=21, entry_z=2.0, exit_z=0.5, cost_bps=5.0)
     return u, all_cmp, win_cmp, by_sector, pair_close, pair_dist
+
+
+def render_equation_png(name: str, lines: list[str], fontsize: int = 18, color: str = NAVY_HEX) -> Path:
+    """Render 1 or 2 STIX mathtext equation lines as a crisp transparent PNG."""
+    plt.rcParams["mathtext.fontset"] = "stix"
+    plt.rcParams["font.family"] = "STIXGeneral"
+    is_two = len(lines) > 1
+    fig = plt.figure(figsize=(6.5, 1.15 if is_two else 0.72), dpi=350)
+    if is_two:
+        fig.text(0.5, 0.72, lines[0], ha="center", va="center", fontsize=fontsize, color=color)
+        fig.text(0.5, 0.26, lines[1], ha="center", va="center", fontsize=fontsize, color=color)
+    else:
+        fig.text(0.5, 0.50, lines[0], ha="center", va="center", fontsize=fontsize, color=color)
+    out = FIG_DIR / f"eq_{name}.png"
+    fig.savefig(out, dpi=350, transparent=True, bbox_inches="tight", pad_inches=0.06)
+    plt.close(fig)
+    return out
+
+
+def generate_equation_images() -> dict[str, Path]:
+    """Pre-render publication-grade STIX mathematical formulas for slides and PDF."""
+    specs = {
+        "eq_spread": [r"$S_t = \ln(P_{A,t}) - \hat{\alpha} - \hat{\beta}\,\ln(P_{B,t})$"],
+        "eq_spread_eg": [
+            r"$S_t = \ln(P_{A,t}) - \hat{\alpha} - \hat{\beta}\,\ln(P_{B,t})$",
+            r"$\Delta S_t = \gamma S_{t-1} + \phi\,\Delta S_{t-1} + \varepsilon_t \quad (H_0:\,\gamma = 0)$",
+        ],
+        "eq_breakdown": [r"$\mathrm{Breakdown\ Rate} = \frac{1}{W}\sum_{k=1}^{W} \mathbf{1}\left(\rho_{252,k} < 0.50\right)$"],
+        "eq_sharpe_mdd": [r"$\mathrm{Sharpe} = \sqrt{252}\;\frac{\bar{r}_p}{\sigma_p}, \qquad \mathrm{MDD} = \min_t \left(\frac{E_t}{\max_{s \leq t} E_s} - 1\right)$"],
+        "eq_esg_gap": [r"$\Delta\mathrm{ESG}_{A,B} = \left|\mathrm{ESG}_A - \mathrm{ESG}_B\right|$"],
+        "eq_welch": [r"$t = \frac{\bar{X}_{\mathrm{close}} - \bar{X}_{\mathrm{dist}}}{\sqrt{\frac{s_{\mathrm{close}}^2}{n_{\mathrm{close}}} + \frac{s_{\mathrm{dist}}^2}{n_{\mathrm{dist}}}}}$"],
+        "eq_zscore": [r"$z_t = \frac{S_t - \mu_{60,\,t-1}}{\sigma_{60,\,t-1}}$"],
+        "eq_rules": [r"$\mathrm{Open:}\;|z_t| > 2.0 \quad \vert \quad \mathrm{Close:}\;|z_t| < 0.5 \quad \vert \quad \mathrm{Flat\ if}\;\rho_{252,t-1} < 0.50$"],
+    }
+    return {k: render_equation_png(k.replace("eq_", "", 1), v) for k, v in specs.items()}
 
 
 def generate_figures(u: pd.DataFrame, all_cmp: dict, by_sector: dict, pair_close: dict, pair_dist: dict) -> dict[str, Path]:
@@ -234,6 +270,7 @@ def generate_figures(u: pd.DataFrame, all_cmp: dict, by_sector: dict, pair_close
     fig.savefig(p4, dpi=200)
     plt.close(fig)
     paths["fig4"] = p4
+    paths.update(generate_equation_images())
     return paths
 
 
@@ -527,7 +564,14 @@ def build_written_report(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_secto
         "on log prices ln(P_A,t) and ln(P_B,t) via the Engle-Granger two-step procedure (Engle &amp; Granger, 1987):",
         s_body,
     ))
-    story.append(Paragraph("S_t = ln(P_A,t) - alpha - beta * ln(P_B,t)   |   H0: gamma = 0 (no cointegration) rejected if p &lt; 0.05", s_eq))
+    with PILImage.open(figs["eq_spread_eg"]) as im:
+        eq_w = 11.5 * cm
+        eq_h = eq_w * (im.height / im.width)
+    eq_img = RLImage(str(figs["eq_spread_eg"]), width=eq_w, height=eq_h)
+    eq_img.hAlign = "CENTER"
+    story.append(Spacer(1, 0.15 * cm))
+    story.append(eq_img)
+    story.append(Spacer(1, 0.2 * cm))
     story.append(Paragraph(
         "Because 1-year rolling ADF tests lack statistical power on short subsamples, we measure structural stability via a transparent "
         "trailing 252-day rolling return correlation sampled every 21 trading days across 2018–2026. The <b>breakdown rate</b> is the "
@@ -537,9 +581,9 @@ def build_written_report(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_secto
 
     story.append(Paragraph("3.4 Causal Z-Score Backtest, Breakdown Guard &amp; Winning-Pairs Filter", s_h2))
     story.append(Paragraph(
-        "To eliminate lookahead bias, hedge ratios (alpha_t, beta_t) and rolling correlations are estimated strictly on trailing 252-day "
-        "windows [t-252 : t). The spread S_t is standardized using a trailing 60-day rolling mean and standard deviation shifted by one day "
-        "(t-1). Positions enter at |z_t| &gt; 2.0, exit at |z_t| &lt; 0.5, and <b>automatically stay flat during breakdown regimes</b> "
+        "To eliminate lookahead bias, hedge ratios (&alpha;<sub>t</sub>, &beta;<sub>t</sub>) and rolling correlations are estimated strictly on trailing 252-day "
+        "windows [t&minus;252 : t). The spread S<sub>t</sub> is standardized using a trailing 60-day rolling mean and standard deviation shifted by one day "
+        "(t&minus;1). Positions enter at |z<sub>t</sub>| &gt; 2.0, exit at |z<sub>t</sub>| &lt; 0.5, and <b>automatically stay flat during breakdown regimes</b> "
         "(rolling correlation &lt; 0.50), deducting 5 bps per leg. Group differences are tested with two-sided <b>Welch's t-tests</b> and "
         "<b>Pearson correlation (r)</b>, both across all 84 pairs and on the <b>winning-pairs subset</b> (total return &gt; 0%).",
         s_body,
@@ -764,6 +808,27 @@ def _add_table(slide, left, top, width, height, data: list[list[str]], col_width
     return tbl_shape
 
 
+def _add_equation_box(slide, left, top, width, height, img_path: Path, label: str | None = None, accent_rgb=GOLD_RGB):
+    """Draw a styled formula callout box with aspect-preserving centered STIX equation image."""
+    _add_rect(slide, left, top, width, height, RGBColor(0xEE, 0xF2, 0xFA), border_rgb=ICE_RGB, border_pt=0.8)
+    _add_rect(slide, left, top, Inches(0.07), height, accent_rgb)
+    label_h = Inches(0.24) if label else Inches(0.04)
+    if label:
+        _add_text(slide, left + Inches(0.14), top + Inches(0.04), width - Inches(0.20), Inches(0.22), label, font_size=8.5, bold=True, color=SLATE_RGB)
+    avail_w = width - Inches(0.30)
+    avail_h = height - label_h - Inches(0.10)
+    with PILImage.open(img_path) as im:
+        ratio = im.width / im.height
+    pic_w = avail_w
+    pic_h = pic_w / ratio
+    if pic_h > avail_h:
+        pic_h = avail_h
+        pic_w = pic_h * ratio
+    pic_x = left + Inches(0.07) + (width - Inches(0.07) - pic_w) / 2
+    pic_y = top + label_h + (height - label_h - pic_h) / 2
+    slide.shapes.add_picture(str(img_path), pic_x, pic_y, width=pic_w, height=pic_h)
+
+
 def build_slides(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_sector: dict, pair_close: dict, pair_dist: dict, figs: dict[str, Path]) -> Path:
     prs = Presentation()
     prs.slide_width = Inches(13.333)
@@ -812,17 +877,17 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_sector: dict,
     _add_rect(s, Inches(0.65), Inches(1.45), Inches(5.5), Inches(5.15), WHITE_RGB, border_rgb=ICE_RGB, border_pt=1.2)
     _add_text(
         s,
-        Inches(0.9),
-        Inches(1.65),
-        Inches(5.0),
-        Inches(4.7),
+        Inches(0.88),
+        Inches(1.62),
+        Inches(5.05),
+        Inches(3.40),
         "• Pairs trading matches two economically linked stocks (same sector) whose log-prices share a long-run cointegration equilibrium.\n\n"
-        "• When the spread S_t = ln(P_A) - α - β·ln(P_B) diverges beyond ±2σ, traders go long the underpriced stock and short the overpriced peer.\n\n"
-        "• Neutralizing broad market beta makes returns depend on mean reversion rather than market direction.\n\n"
-        "• Classic example: PepsiCo (PEP) vs. Coca-Cola (KO) in Consumer Staples.",
-        font_size=14,
+        "• When the log-price spread diverges beyond ±2σ from its equilibrium mean, traders go long the underpriced stock and short the overpriced peer.\n\n"
+        "• Neutralizing broad market beta makes returns depend on mean reversion rather than market direction (e.g., PepsiCo PEP vs. Coca-Cola KO).",
+        font_size=13.5,
         color=TEXT_RGB,
     )
+    _add_equation_box(s, Inches(0.85), Inches(5.15), Inches(5.10), Inches(1.22), figs["eq_spread"], label="LOG-PRICE COINTEGRATION SPREAD", accent_rgb=GOLD_RGB)
     pep_img = ROOT / "assets" / "Slide2_Real_Stocks_PEP_KO_Spread.png"
     if pep_img.exists():
         s.shapes.add_picture(str(pep_img), Inches(6.4), Inches(1.55), width=Inches(6.25))
@@ -874,11 +939,13 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_sector: dict,
         color=WHITE_RGB,
     )
     _add_rect(s, Inches(0.7), Inches(3.45), Inches(5.7), Inches(3.15), WHITE_RGB, border_rgb=NAVY_RGB, border_pt=1.2)
-    _add_text(s, Inches(0.95), Inches(3.65), Inches(5.2), Inches(0.4), "H1 — Cointegration Stability", font_size=17, bold=True, color=NAVY_RGB)
-    _add_text(s, Inches(0.95), Inches(4.2), Inches(5.2), Inches(2.1), "ESG-Close pairs exhibit a significantly lower 252-day rolling Engle-Granger breakdown rate (% of windows with p ≥ 0.05) than ESG-Distant pairs.", font_size=14.5, color=TEXT_RGB)
+    _add_text(s, Inches(0.95), Inches(3.62), Inches(5.2), Inches(0.4), "H1 — Cointegration Stability", font_size=17, bold=True, color=NAVY_RGB)
+    _add_text(s, Inches(0.95), Inches(4.08), Inches(5.2), Inches(1.10), "ESG-Close pairs exhibit a significantly lower 252-day rolling return-correlation breakdown rate than ESG-Distant pairs.", font_size=13.5, color=TEXT_RGB)
+    _add_equation_box(s, Inches(0.95), Inches(5.28), Inches(5.20), Inches(1.08), figs["eq_breakdown"], label="H1 STABILITY METRIC", accent_rgb=NAVY_RGB)
     _add_rect(s, Inches(6.9), Inches(3.45), Inches(5.7), Inches(3.15), WHITE_RGB, border_rgb=GOLD_RGB, border_pt=1.2)
-    _add_text(s, Inches(7.15), Inches(3.65), Inches(5.2), Inches(0.4), "H2 — Risk-Adjusted Performance", font_size=17, bold=True, color=NAVY_RGB)
-    _add_text(s, Inches(7.15), Inches(4.2), Inches(5.2), Inches(2.1), "ESG-Close pairs achieve higher out-of-sample Sharpe ratios and shallower maximum drawdowns under a causal z-score strategy (5 bps cost).", font_size=14.5, color=TEXT_RGB)
+    _add_text(s, Inches(7.15), Inches(3.62), Inches(5.2), Inches(0.4), "H2 — Risk-Adjusted Performance", font_size=17, bold=True, color=NAVY_RGB)
+    _add_text(s, Inches(7.15), Inches(4.08), Inches(5.2), Inches(1.10), "ESG-Close pairs achieve higher out-of-sample Sharpe ratios and shallower maximum drawdowns under a causal Z-score rule (5 bps/leg).", font_size=13.5, color=TEXT_RGB)
+    _add_equation_box(s, Inches(7.15), Inches(5.28), Inches(5.20), Inches(1.08), figs["eq_sharpe_mdd"], label="H2 PERFORMANCE METRICS", accent_rgb=GOLD_RGB)
 
     # Slide 6: 2.1 Literature Review Table
     s = prs.slides.add_slide(blank)
@@ -932,57 +999,60 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_sector: dict,
     )
     s.shapes.add_picture(str(figs["fig1"]), Inches(0.8), Inches(2.15), width=Inches(11.7))
 
-    # Slide 9: 3.2 Simple Statistical Specification
+    # Slide 9: 3.2 Simple Statistical Specification (2x2 Formula Cards)
     s = prs.slides.add_slide(blank)
-    _add_header_and_page_num(s, "Chapter 3 · Research Method", "3.2 Simple Statistics & Rolling Breakdown Guard", 9)
-    _add_rect(s, Inches(0.65), Inches(1.45), Inches(12.0), Inches(1.35), WHITE_RGB, border_rgb=NAVY_RGB, border_pt=1.2)
-    _add_text(s, Inches(0.9), Inches(1.6), Inches(11.5), Inches(1.05), "1. Log-Spread & Engle-Granger Test:   S_t = ln(P_A,t) − α − β · ln(P_B,t),   H0 rejected if MacKinnon p < 0.05.\n2. Rolling Co-Movement Breakdown:   252-day trailing return correlation sampled every 21 days; Breakdown = % windows with r < 0.50.", font_size=13.5, color=TEXT_RGB)
-    _add_rect(s, Inches(0.65), Inches(3.05), Inches(12.0), Inches(3.55), WHITE_RGB, border_rgb=GOLD_RGB, border_pt=1.2)
-    _add_text(s, Inches(0.9), Inches(3.25), Inches(11.5), Inches(0.45), "Group Split, Winning-Pairs Filter & Hypothesis Tests", font_size=17, bold=True, color=NAVY_RGB)
-    _add_text(
-        s,
-        Inches(0.9),
-        Inches(3.8),
-        Inches(11.5),
-        Inches(2.5),
-        f"• ESG Groups: Split at median intra-sector ESG gap ({all_cmp['params']['esg_threshold']:.2f} pts) into ESG-Close vs. ESG-Distant.\n"
-        "• Price-Only Baseline: Pairs passing formation-year cointegration (2018 EG p < 0.05) regardless of ESG gap.\n"
-        "• Winning-Pairs Filter: Isolates pairs with Total Return > 0% to compare ESG-Close vs. ESG-Distant winners.\n"
-        "• Hypothesis Testing: Two-sided Welch's t-test (group means) + Pearson correlation (ESG gap vs. metric).",
-        font_size=14,
-        color=TEXT_RGB,
-    )
+    _add_header_and_page_num(s, "Chapter 3 · Research Method", "3.2 Econometric & Statistical Formulation", 9)
+    formula_cards = [
+        ("1. Log-Spread & Engle–Granger Test", figs["eq_spread_eg"], "OLS residual tested with 1-lag ADF; H₀ rejected if MacKinnon p < 0.05 (defines Price-Only baseline).", NAVY_RGB, GOLD_RGB),
+        ("2. Rolling Co-Movement Breakdown", figs["eq_breakdown"], "Trailing 252-day return correlation sampled every 21 trading days across 2018–2026.", NAVY_RGB, NAVY_RGB),
+        ("3. Intra-Sector ESG Risk Distance", figs["eq_esg_gap"], f"Split at median gap ({all_cmp['params']['esg_threshold']:.2f} pts) into ESG-Close vs. ESG-Distant; Winners filter keeps Return > 0%.", GOLD_RGB, NAVY_RGB),
+        ("4. Welch's t-Test & Pearson Correlation", figs["eq_welch"], "Two-sided unequal-variance t-test for group means, paired with Pearson r against continuous ESG gap.", GOLD_RGB, GOLD_RGB),
+    ]
+    for idx_f, (ftitle, fimg, fcap, hdr_bg, acc_rgb) in enumerate(formula_cards):
+        col = idx_f % 2
+        row = idx_f // 2
+        cx = Inches(0.65 + col * 6.20)
+        cy = Inches(1.38 + row * 2.77)
+        cw = Inches(5.80)
+        ch = Inches(2.58) if row == 0 else Inches(2.65)
+        _add_rect(s, cx, cy, cw, ch, WHITE_RGB, border_rgb=ICE_RGB, border_pt=1.2)
+        _add_rect(s, cx, cy, cw, Inches(0.40), hdr_bg)
+        hdr_fg = GOLD_RGB if hdr_bg == NAVY_RGB else NAVY_RGB
+        _add_text(s, cx + Inches(0.15), cy + Inches(0.05), cw - Inches(0.30), Inches(0.32), ftitle, font_size=13.5, bold=True, color=hdr_fg)
+        _add_equation_box(s, cx + Inches(0.18), cy + Inches(0.50), cw - Inches(0.36), Inches(1.26), fimg, accent_rgb=acc_rgb)
+        _add_text(s, cx + Inches(0.18), cy + Inches(1.84), cw - Inches(0.36), Inches(0.68), fcap, font_size=12, color=TEXT_RGB)
 
     # Slide 10: 3.3 Causal Strategy & Flask API
     s = prs.slides.add_slide(blank)
     _add_header_and_page_num(s, "Chapter 3 · Research Method", "3.3 Causal Backtest Rules & Flask REST API Architecture", 10)
-    _add_rect(s, Inches(0.65), Inches(1.5), Inches(5.8), Inches(5.05), WHITE_RGB, border_rgb=NAVY_RGB, border_pt=1.2)
-    _add_text(s, Inches(0.9), Inches(1.7), Inches(5.3), Inches(0.45), "Zero-Lookahead Z-Score + Guard", font_size=17, bold=True, color=NAVY_RGB)
+    _add_rect(s, Inches(0.65), Inches(1.48), Inches(5.8), Inches(5.12), WHITE_RGB, border_rgb=NAVY_RGB, border_pt=1.2)
+    _add_text(s, Inches(0.9), Inches(1.66), Inches(5.3), Inches(0.42), "Zero-Lookahead Z-Score + Guard", font_size=17, bold=True, color=NAVY_RGB)
+    _add_equation_box(s, Inches(0.90), Inches(2.20), Inches(5.30), Inches(1.12), figs["eq_zscore"], label="CAUSAL 60-DAY Z-SCORE", accent_rgb=NAVY_RGB)
+    _add_equation_box(s, Inches(0.90), Inches(3.45), Inches(5.30), Inches(0.98), figs["eq_rules"], label="EXECUTION & GUARD RULES", accent_rgb=GOLD_RGB)
     _add_text(
         s,
-        Inches(0.9),
-        Inches(2.25),
-        Inches(5.3),
-        Inches(4.0),
-        "• Causal z_t = (S_t − μ_{t−1}) / σ_{t−1} using trailing 60-day spread statistics shifted by 1 day.\n\n"
-        "• Entry / Exit: |z_t| > 2.0 to open, |z_t| < 0.5 to close.\n\n"
-        "• Breakdown Guard: Stay flat (cash) whenever trailing 252d return correlation < 0.50.\n\n"
-        "• Transaction Cost: 5 bps per leg (10 bps per spread trade).",
-        font_size=13.5,
+        Inches(0.90),
+        Inches(4.56),
+        Inches(5.30),
+        Inches(1.88),
+        "• Strictly causal: 252d OLS hedge ratio and 60d mean/std shifted by 1 trading day (t − 1) — zero lookahead.\n\n"
+        "• Automatic cash exit when 252d rolling correlation < 0.50.\n\n"
+        "• Execution friction: 5 bps per leg (10 bps per spread round-trip).",
+        font_size=12.5,
         color=TEXT_RGB,
     )
-    _add_rect(s, Inches(6.85), Inches(1.5), Inches(5.8), Inches(5.05), WHITE_RGB, border_rgb=GOLD_RGB, border_pt=1.2)
-    _add_text(s, Inches(7.1), Inches(1.7), Inches(5.3), Inches(0.45), "Flask API & Interactive Dashboard", font_size=17, bold=True, color=NAVY_RGB)
+    _add_rect(s, Inches(6.85), Inches(1.48), Inches(5.8), Inches(5.12), WHITE_RGB, border_rgb=GOLD_RGB, border_pt=1.2)
+    _add_text(s, Inches(7.1), Inches(1.66), Inches(5.3), Inches(0.42), "Flask API & Interactive Dashboard", font_size=17, bold=True, color=NAVY_RGB)
     _add_text(
         s,
         Inches(7.1),
-        Inches(2.25),
+        Inches(2.22),
         Inches(5.3),
-        Inches(4.0),
-        "• GET / — Single-page dashboard with Winning-Pairs Filter.\n\n"
+        Inches(4.15),
+        "• GET / — Interactive 17-chart analytics dashboard with Winners & Profitable filters.\n\n"
         "• GET /api/universe — 28-stock Sustainalytics universe.\n\n"
         "• GET /api/compare — Group stats, Welch t-test, Pearson r & pairs.\n\n"
-        "• GET /api/pair — Rolling correlation, z-score & equity curve.\n\n"
+        "• GET /api/pair — Rolling correlation, Z-score & equity curve.\n\n"
         "• POST /api/upload-esg — Custom CSV universe upload.",
         font_size=13.5,
         color=TEXT_RGB,
