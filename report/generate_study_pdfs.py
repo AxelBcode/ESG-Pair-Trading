@@ -213,7 +213,7 @@ def build_presentation_script_pdf(all_cmp: dict, win_cmp: dict, by_sector: dict,
     story.append(Spacer(1, 0.35 * cm))
     story.append(Paragraph("Sustainability and ESG Data Analytics (Fall 2026)<br/>Final Individual Presentation", st["sub"]))
     story.append(Paragraph("Complete English Oral Presentation Script &amp; Q&amp;A Guide", st["title"]))
-    story.append(Paragraph("Aligned slide-by-slide with <i>411480091_Axel-BAUER_ESG-Pair-Trading_Final-Individual-Slides.pptx</i> (15 Slides, Target ~11 min)", st["sub"]))
+    story.append(Paragraph("Aligned slide-by-slide with <i>411480091_Axel-BAUER_ESG-Pair-Trading_Final-Individual-Slides.pptx</i> (15 Slides, Target: 6:00 min / ~140 wpm)", st["sub"]))
     story.append(Spacer(1, 0.3 * cm))
 
     meta_rows = [
@@ -230,159 +230,144 @@ def build_presentation_script_pdf(all_cmp: dict, win_cmp: dict, by_sector: dict,
             1,
             "Cover — ESG-Filtered Pairs Trading: A Cointegration Stability Study",
             "84 PAIRS | 2018–2026",
-            "~40s",
-            "Delivery Cue: Smile, make eye contact with the audience, and point once to the title and the 84 Pairs / 2018–2026 spotlight bar.",
-            "Good morning everyone, and thank you, Professor Day. My name is Axel Bauer, and today I am presenting my final research project for Sustainability and ESG Data Analytics: 'ESG-Filtered Pairs Trading: A Cointegration Stability Study.' "
-            "Every investor in statistical arbitrage knows that pairs trading looks simple on paper, yet fails suddenly in live markets when a pair breaks apart. "
-            "Over the next eleven minutes, I will show how evaluating 84 intra-sector S&amp;P 500 pairs across nearly nine years of real market data from 2018 to 2026 reveals whether corporate ESG risk similarity can act as a practical safeguard against structural breakdown.",
+            20,
+            "Delivery Cue: Smile, make eye contact, and point once to the title and the 84 Pairs / 2018–2026 spotlight bar.",
+            "Good morning, Professor Day and everyone. My name is Axel Bauer, and today I am presenting my final research project for Sustainability and ESG Data Analytics: 'ESG-Filtered Pairs Trading: A Cointegration Stability Study.' Across 84 intra-sector S&amp;P 500 pairs from 2018 to 2026, I will demonstrate in six minutes whether ESG risk similarity prevents structural cointegration breakdown.",
         ),
         (
             2,
             "Outline — Final Individual Report",
             "4 CHAPTERS",
-            "~25s",
+            15,
             "Delivery Cue: Gesture smoothly across the four numbered chapter cards from 01 to 04.",
-            "My presentation follows four concise chapters. First, Chapter 1 introduces the mechanics of pairs trading, why cointegration breaks down, and our two testable hypotheses. "
-            "Second, Chapter 2 positions this study at the intersection of statistical arbitrage and sustainable finance. Third, Chapter 3 walks through our 28-stock dataset, exact econometric formulas, zero-lookahead backtest, and interactive Flask web platform. "
-            "Finally, Chapter 4 presents our empirical results across all 84 pairs, sector heterogeneity, and concrete takeaways for portfolio managers.",
+            "My presentation covers four concise chapters: first, pairs trading mechanics and research motivation; second, the academic literature gap; third, our 28-stock dataset, econometric formulas, and zero-lookahead Flask API; and fourth, our empirical results across sectors and key takeaways.",
         ),
         (
             3,
             "1.1 Research Background: Market-Neutral Pairs Trading",
             "±2σ",
-            "~45s",
-            "Delivery Cue: Point to the PEP vs. KO real-data chart on the right and highlight the ±2σ spotlight badge.",
-            "Let us begin with the intuition behind pairs trading. We match two economically linked companies in the same industry—such as PepsiCo and Coca-Cola shown on the right—whose logarithmic prices move together in a long-run cointegration equilibrium. "
-            "We measure that relationship using the log-price spread equation shown at the bottom left: S_t equals log price A minus alpha minus beta times log price B. "
-            "Whenever temporary supply-and-demand shocks push that spread beyond plus or minus two standard deviations—our ±2σ trigger—a trader buys the underperforming stock and short-sells the outperforming peer. Because long and short exposures offset broad market swings, profits depend purely on spread mean reversion rather than market direction.",
+            25,
+            "Delivery Cue: Point to the PEP vs. KO real-data chart on the right and highlight the ±2σ badge.",
+            "Traditional pairs trading matches two same-sector competitors—like PepsiCo and Coca-Cola shown on the right—whose log-prices move together in long-run equilibrium. Using the log-spread equation at the bottom left, when temporary imbalances push the spread beyond plus or minus two standard deviations—our ±2σ trigger—we buy the laggard and short the leader, profiting purely from mean reversion regardless of broad market direction.",
         ),
         (
             4,
             "1.2 Research Motivation: Cointegration Breakdown Risk",
             "13.6 pts",
-            "~50s",
-            "Delivery Cue: Contrast the red Failure Mode card on the left with the green Utilities NEE/DUK vs. SO example on the right.",
-            "So where does traditional pairs trading go wrong? Its number-one failure mode is structural cointegration breakdown. If an unexpected shock—such as an environmental disaster, stranded-asset write-down, or governance scandal—hits one company permanently, the spread never reverts, turning a convergence trade into a painful directional loss. "
-            "Standard price-only filters and coarse sector labels cannot see those asymmetric vulnerabilities. Look at the green Utilities box on the right: NextEra Energy has an ESG risk score of 25.0 and Duke Energy sits close by at 27.2, whereas Southern Company carries a risk score of 38.6—a 13.6-point ESG gap tied to multibillion-dollar coal and nuclear plant overruns. That concrete gap motivates our hypothesis.",
+            30,
+            "Delivery Cue: Contrast the red Failure Mode card on the left with the green NEE/DUK vs. SO Utilities callout on the right.",
+            "So why do classical pairs fail? Their primary failure mode is structural cointegration breakdown: when an environmental scandal, regulatory fine, or governance crisis strikes one firm permanently, the spread diverges instead of reverting. Price-only filters miss this hidden asymmetry inside sectors. In Utilities, NextEra Energy at 25.0 and Duke Energy at 27.2 sit close, while Southern Company carries 38.6—a 13.6-point ESG gap tied to coal plant cost overruns.",
         ),
         (
             5,
             "1.3 Research Objective & Testable Hypotheses",
             "H1 & H2",
-            "~45s",
-            "Delivery Cue: Point first to the central research question banner, then down to H1 (left) and H2 (right) with their formula boxes.",
-            "This leads directly to our central research question: do same-sector stock pairs with similar ESG risk scores exhibit more stable cointegration over time and superior risk-adjusted returns compared to ESG-distant or price-only pairs? "
-            "We formalize this into two testable hypotheses. Under H1—Cointegration Stability—we test whether ESG-Close pairs suffer a lower 252-day rolling return-correlation breakdown rate, defined as the fraction of windows dropping below 0.50. "
-            "Under H2—Risk-Adjusted Performance—we test whether ESG-Close pairs deliver higher annualized Sharpe ratios and milder maximum drawdowns in a strictly causal Z-score backtest after 5 basis points of transaction costs per leg.",
+            25,
+            "Delivery Cue: Point to the central research question banner, then down to H1 and H2 with their equation boxes.",
+            "This motivates our central research question: do same-sector pairs with similar ESG risk scores exhibit higher stability over time and better risk-adjusted returns? Hypothesis H1 tests whether ESG-Close pairs suffer lower 252-day rolling return-correlation breakdown rates below 0.50. Hypothesis H2 tests whether ESG-Close pairs achieve higher annualized Sharpe ratios and shallower maximum drawdowns after five basis points of transaction cost per leg.",
         ),
         (
             6,
             "2.1 Literature Review: Key Theories & Related Work",
             "1987–2022",
-            "~40s",
-            "Delivery Cue: Scan down the three streams in the table and finish on the Synthesis banner at the bottom.",
-            "Thirty-five years of academic literature sit behind this problem, spanning three distinct streams. First, Engle and Granger, Johansen, Vidyamurthy, and Gatev et al. established cointegration and normalized distance rules for pairs trading. "
-            "Second, Do and Faff, Clegg and Krauss, and Krink and Paterlini proved that naive pairs profitability has eroded mainly because non-convergence drives severe tail drawdowns. Third, Friede et al., Pástor et al., Pedersen et al., and Berg et al. demonstrated that ESG profiles price systemic climate and transition risk. "
-            "Yet as the synthesis bar highlights, those two bodies of literature have stayed separate.",
+            20,
+            "Delivery Cue: Scan the three streams in the table and pause briefly on the Synthesis bar.",
+            "Thirty-five years of peer-reviewed literature anchor this problem across three streams. Engle, Granger, Vidyamurthy, and Gatev formalized cointegration spreads and convergence trading. Do, Faff, Clegg, and Krauss proved non-convergence drives severe tail losses, while Friede, Pástor, and Pedersen linked corporate ESG risk to climate and transition shocks—yet those two streams remained separate.",
         ),
         (
             7,
             "2.2 Identified Research Gap & Study Positioning",
             "MARKET-NEUTRAL",
-            "~40s",
-            "Delivery Cue: Emphasize the right-hand 'This Study's Contribution' column and the green Bridge strip at the bottom.",
-            "This table summarizes the exact research gap we fill. Prior sustainable finance work overwhelmingly studies long-only factor tilts, exclusions, or directional ESG momentum—almost never market-neutral statistical arbitrage. "
-            "Conversely, pairs-trading research still relies heavily on static sector matching and backward-looking prices. Our study bridges that divide by screening same-sector pairs through Sustainalytics ESG risk gaps, measuring rolling regime stability, and shipping an open-source, zero-lookahead Python engine and interactive Flask dashboard that anyone can reproduce.",
+            20,
+            "Delivery Cue: Emphasize the 'This Study's Contribution' column and the green Bridge strip.",
+            "That separation defines our exact research gap. Prior sustainable finance work focuses overwhelmingly on long-only tilts and exclusions, while statistical arbitrage relies on coarse sector labels and historical prices alone. We bridge both fields using Sustainalytics ESG risk gaps, rolling correlation stability, and a reproducible zero-lookahead Python engine and Flask dashboard.",
         ),
         (
             8,
             "3.1 Data Universe & Four-Stage Analytical Pipeline",
             "84 PAIRS",
-            "~45s",
-            "Delivery Cue: Read across the four KPI tiles (28, 4, 84, 2,493) and point to the sector color clusters in Figure 1.",
-            "Turning to Chapter 3, let us look at our empirical universe. As highlighted in the four metric tiles at the top, we analyze 28 liquid S&amp;P 500 equities across four economically distinct sectors—seven stocks each in Utilities, Consumer Staples, Energy, and Information Technology. "
-            "Pairing stocks strictly within their own sector gives 21 pairs per sector, or 84 pairs total, tested across 2,493 daily Yahoo Finance observations from 2017 warm-up through December 2026. Figure 1 clearly shows the wide intra-sector Sustainalytics ESG risk dispersion inside every sector, giving us clean natural contrasts between close and distant pairs.",
+            25,
+            "Delivery Cue: Sweep across the four KPI tiles (28, 4, 84, 2,493) and point to Figure 1.",
+            "Turning to methodology, our universe spans 28 liquid S&amp;P 500 equities across four sectors—seven firms each in Utilities, Consumer Staples, Energy, and Information Technology. Pairing strictly within each sector yields 21 pairs per sector, or 84 pairs total, evaluated across 2,493 daily Yahoo Finance prices from 2017 warm-up through December 2026. Figure 1 highlights strong ESG dispersion inside every sector.",
         ),
         (
             9,
             "3.2 Econometric & Statistical Formulation",
             "r < 0.50",
-            "~55s",
-            "Delivery Cue: Walk clockwise around the 2×2 STIX formula grid (Cards 1 to 4), pausing briefly on r < 0.50.",
-            "Slide 9 lays out our four core statistical definitions cleanly. In Card 1, each pair's log-price spread is fitted by OLS and tested using one-lag Engle-Granger cointegration, where formation-year p below 0.05 defines our Price-Only baseline. "
-            "In Card 2, rather than relying on noisy short-window ADF p-values, we evaluate regime stability via 252-day trailing return correlation sampled every 21 trading days; our Breakdown Rate is simply the fraction of windows falling below 0.50. "
-            f"In Card 3, we split pairs at the exact intra-sector median ESG gap—{thresh:.2f} points overall—into ESG-Close and ESG-Distant, plus a Winning-Pairs filter isolating positive-return pairs. "
-            "Finally, Card 4 tests group differences with two-sided Welch t-tests and linear ESG-gap sensitivity with Pearson correlation r.",
+            35,
+            "Delivery Cue: Walk clockwise around the 2×2 STIX formula grid (Cards 1 to 4), pausing on r < 0.50.",
+            "Slide 9 lays out our four core econometric equations cleanly. Card 1 fits the OLS log-price spread and one-lag Engle-Granger test, where formation-year p below 0.05 forms the Price-Only baseline. Card 2 evaluates 252-day rolling return correlation every 21 trading days; Breakdown Rate is the fraction of windows below 0.50. "
+            f"Card 3 splits pairs at the exact median {thresh:.2f}-point ESG gap into ESG-Close versus ESG-Distant, plus our Winning-Pairs filter. Card 4 tests group differences via Welch t-tests and Pearson correlation r.",
         ),
         (
             10,
             "3.3 Causal Backtest Rules & Flask REST API",
             "0 LOOKAHEAD",
-            "~50s",
-            "Delivery Cue: Point to the two STIX boxes on the left (Z-Score and Rules), then briefly sweep down the Flask API routes on the right.",
-            "To guarantee zero lookahead bias—our '0 Lookahead' rule—every parameter in the backtest is strictly causal. On day t, the OLS hedge ratio uses only the trailing 252 days before t, and the 60-day Z-score uses rolling mean and standard deviation shifted by one day, t minus 1. "
-            "We open trades when absolute Z exceeds 2.0, close when Z reverts inside 0.5, force positions flat to cash whenever trailing 252-day correlation breaches 0.50, and deduct 5 basis points per leg. "
-            "On the right, this entire engine runs behind five clean Flask REST endpoints powering a 17-chart web dashboard where users can inspect any pair or upload custom ESG CSVs.",
+            30,
+            "Delivery Cue: Point to the two STIX boxes on the left, then sweep down the Flask API routes on the right.",
+            "To guarantee zero lookahead bias—our zero-lookahead rule—every day-t parameter relies strictly on past observations: 252-day trailing OLS hedge ratios and 60-day Z-score mean and standard deviation shifted by one day, t minus 1. Trades open above 2.0, exit below 0.5, flatten automatically to cash whenever trailing correlation drops below 0.50, and deduct 5 basis points per leg, powered by five clean Flask REST endpoints.",
         ),
         (
             11,
             "4.1 Empirical Group Comparison: All vs. Winners",
             f"{ret_c:+.1f}% vs {ret_d:+.1f}%",
-            "~55s",
-            "Delivery Cue: Point first to the two green highlighted ESG-Close rows in the table, then to the three bars in Figure 2.",
-            "Now let us examine our empirical results from 2018 through 2026 on Slide 11. Across all 84 pairs, the green-highlighted ESG-Close cohort outperforms on every single dimension: "
-            f"lower mean breakdown rate ({g['esg_close']['mean_breakdown_rate']*100:.1f}% versus {g['esg_distant']['mean_breakdown_rate']*100:.1f}%), higher correlation ({g['esg_close']['mean_corr']:.3f} versus {g['esg_distant']['mean_corr']:.3f}), and crucially a positive net return of {ret_c:+.2f}% versus a loss of {ret_d:+.2f}% for ESG-Distant, with Sharpe turning positive and approaching marginal significance (Welch p = {t_test['sharpe_ttest']['p_value']:.4f}). "
-            f"Compare that against the Price-Only baseline (n = {g['price_only']['count']}), which loses {abs(po_ret):.2f}% overall. Even sharper: among the {wg['all_pairs']['count']} winning pairs, ESG-Close winners achieve {wg['esg_close']['mean_total_return']*100:+.1f}% return and cut correlation breakdown nearly in half, from {wg['esg_distant']['mean_breakdown_rate']*100:.1f}% down to {wg['esg_close']['mean_breakdown_rate']*100:.1f}%.",
+            35,
+            "Delivery Cue: Point first to the green ESG-Close rows in the table, then to the Figure 2 comparison bars.",
+            f"Slide 11 presents our empirical findings from 2018 through 2026. Across all 84 pairs, green-highlighted ESG-Close leads on every single dimension: lower breakdown at {g['esg_close']['mean_breakdown_rate']*100:.1f}% versus {g['esg_distant']['mean_breakdown_rate']*100:.1f}%, stronger return correlation, positive net return of {ret_c:+.2f}% versus {ret_d:+.2f}% for ESG-Distant, and positive Sharpe versus negative—outperforming the {g['price_only']['count']}-pair Price-Only baseline at {po_ret:+.2f}%. "
+            f"Even sharper, among the {wg['all_pairs']['count']} winning pairs, ESG-Close delivers {wg['esg_close']['mean_total_return']*100:+.1f}% average return and cuts breakdown nearly in half, from {wg['esg_distant']['mean_breakdown_rate']*100:.1f}% down to {wg['esg_close']['mean_breakdown_rate']*100:.1f}%.",
         ),
         (
             12,
             "4.2 Sector Evidence & Utilities Case Study",
             f"{sig_sectors} / 4 SECTORS",
-            "~55s",
-            "Delivery Cue: Highlight the green '-17.2 pts' hero box on the right, then point to the DUK/AEP vs. NEE/SO equity curves at the bottom left.",
-            f"Disaggregating by sector confirms why ESG alignment matters: {sig_sectors} out of 4 sectors show statistically significant breakdown reductions below the 5% Welch threshold—Energy at p = {e_p:.4f}, Consumer Staples at p = {s_p:.4f}, and Information Technology at p = {it_p:.4f}. "
-            f"Among our {wg['all_pairs']['count']} winning pairs, the stability advantage reaches minus {abs(d_br_win):.1f} percentage points, with a significant Pearson correlation of r = {whv['h1_stability']['pearson_r']:+.3f} (p = {whv['h1_stability']['pearson_p']:.4f}). "
-            f"The Utilities case study on the left makes this tangible: ESG-Close DUK/AEP (gap 4.2) maintains 0.0% breakdown, delivers {pair_close['summary']['total_return']*100:+.1f}% return, Sharpe {pair_close['summary']['sharpe']:.2f}, and only {abs(pair_close['summary']['max_drawdown'])*100:.1f}% drawdown, whereas ESG-Distant NEE/SO (gap 13.6) breaks down {pair_dist['summary']['breakdown_rate']*100:.1f}% of windows and suffers nearly double the drawdown ({abs(pair_dist['summary']['max_drawdown'])*100:.1f}%).",
+            35,
+            "Delivery Cue: Highlight the green '-17.2 pts' hero box on the right, then point to DUK/AEP vs. NEE/SO on the left.",
+            f"Sector disaggregation confirms strong statistical significance: {sig_sectors} out of 4 sectors pass p below 0.05 on breakdown—Energy at p = {e_p:.3f}, Consumer Staples at {s_p:.3f}, and Information Technology at {it_p:.3f}. "
+            f"Across the {wg['all_pairs']['count']} winners, ESG-Close reduces breakdown by {abs(d_br_win):.1f} percentage points with significant Pearson r = {whv['h1_stability']['pearson_r']:+.3f} (p = {whv['h1_stability']['pearson_p']:.3f}). "
+            f"In Utilities on the left, Close pair DUK/AEP maintains {pair_close['summary']['breakdown_rate']*100:.0f}% breakdown, {pair_close['summary']['total_return']*100:+.1f}% return, and {pair_close['summary']['max_drawdown']*100:.1f}% drawdown, whereas Distant NEE/SO breaks {pair_dist['summary']['breakdown_rate']*100:.1f}% of windows with {pair_dist['summary']['max_drawdown']*100:.1f}% drawdown.",
         ),
         (
             13,
             "4.3 Research Contributions & Managerial Implications",
             f"{d_br_win:+.1f} pts",
-            "~40s",
-            "Delivery Cue: Read across two concrete practitioner takeaways in the table and conclude on the dark-navy Executive Takeaway bar.",
-            "To summarize our contributions and managerial implications: academically, this is one of the first causal tests linking intra-sector Sustainalytics ESG distance to rolling correlation durability in pairs trading. "
-            "Practically, portfolio managers do not need complex black-box machine learning to improve pairs stability. Checking ESG risk distance alongside price cointegration—especially in transition-exposed industries like Energy, Consumer Staples, and Tech—and enforcing a 252-day rolling correlation guard cuts regime breakdowns and shifts pooled strategy returns from negative to positive.",
+            25,
+            "Delivery Cue: Point to the practitioner column and conclude on the dark-navy Executive Takeaway bar.",
+            f"Academically, this study provides a transparent empirical test linking ESG risk similarity to correlation durability. Practically, portfolio managers gain a clear pre-trade screening rule without black-box complexity: combining intra-sector ESG distance screening—especially in transition-exposed industries—with a 252-day correlation guard cuts structural divergence by {abs(d_br_win):.1f} points among winners and shifts pooled strategy returns positive.",
         ),
         (
             14,
             "References",
             "13 STUDIES",
-            "~15s",
-            "Delivery Cue: Pause briefly on the References slide without reading titles aloud; transition directly into closing.",
-            "Here are the 13 peer-reviewed references anchoring the econometric, statistical-arbitrage, and ESG finance foundations of this study, spanning Engle and Granger 1987 through Avramov et al. 2022.",
+            5,
+            "Delivery Cue: Pause briefly on the slide without reading titles aloud and move straight to Closing.",
+            "Slide 14 lists the 13 foundational peer-reviewed references supporting our statistical-arbitrage, cointegration, and sustainable-finance methodology.",
         ),
         (
             15,
             "Closing Q&A — Summary & Live Demo Invitation",
             "PROFITABLE EDGE",
-            "~25s",
-            "Delivery Cue: Smile, point to the PROFITABLE EDGE strip and GitHub URL, and invite questions from the instructor and class.",
-            f"In closing, ESG-Close pairs deliver {ret_c:+.2f}% average net return versus {ret_d:+.2f}% for ESG-Distant pairs, with statistically significant stability improvements in {sig_sectors} out of 4 sectors and a {abs(d_br_win):.1f}-point breakdown reduction across winning pairs. "
-            "The full Python engine, Flask API, and 17-chart dashboard are open-source on GitHub. Thank you very much for your attention—I would be happy to answer any questions or demonstrate the live dashboard.",
+            15,
+            "Delivery Cue: Smile, point to the PROFITABLE EDGE strip and GitHub URL, and invite questions.",
+            f"In conclusion, ESG-Close pairs deliver {ret_c:+.2f}% average net return versus {ret_d:+.2f}% for ESG-Distant pairs, with statistically significant stability gains in {sig_sectors} of 4 sectors. The complete Python engine, Flask API, and 17-chart dashboard are open-source on GitHub. Thank you very much—I welcome your questions.",
         ),
     ]
 
-    story.append(Paragraph("Presentation Pacing Overview (Target: ~11 Minutes)", st["h1"]))
-    pace_rows = [["Slide", "Section & Title", "Spotlight", "Time"]]
-    for s_num, s_ttl, s_spot, s_dur, _, _ in slides_data:
-        pace_rows.append([str(s_num), s_ttl, s_spot, s_dur])
-    story.append(_make_table(pace_rows, [1.2 * cm, 10.1 * cm, 3.9 * cm, 1.8 * cm], st, first_col_bold=True))
+    total_sec = sum(item[3] for item in slides_data)
+    total_words = sum(len(item[5].replace("&amp;", "&").split()) for item in slides_data)
+    story.append(Paragraph(f"Presentation Pacing Overview (Exact Target: {total_sec // 60}:{total_sec % 60:02d} min | {total_words} spoken words)", st["h1"]))
+    pace_rows = [["Slide", "Section & Title", "Spotlight", "Words", "Time"]]
+    for s_num, s_ttl, s_spot, s_sec, _, s_txt in slides_data:
+        wc = len(s_txt.replace("&amp;", "&").split())
+        pace_rows.append([str(s_num), s_ttl, s_spot, str(wc), f"{s_sec}s"])
+    pace_rows.append(["Total", "15 Slides (at ~140 words/min)", "All 15 Spotlights", str(total_words), f"{total_sec // 60}:{total_sec % 60:02d}"])
+    story.append(_make_table(pace_rows, [1.2 * cm, 8.7 * cm, 3.8 * cm, 1.5 * cm, 1.8 * cm], st, first_col_bold=True, highlight_rows={len(pace_rows) - 1}))
     story.append(PageBreak())
 
-    story.append(Paragraph("Slide-by-Slide Spoken Script (Word-for-Word)", st["h1"]))
-    for s_num, s_ttl, s_spot, s_dur, s_cue, s_text in slides_data:
+    story.append(Paragraph("Slide-by-Slide Spoken Script (Word-for-Word · 6-Minute Cut)", st["h1"]))
+    for s_num, s_ttl, s_spot, s_sec, s_cue, s_text in slides_data:
+        wc = len(s_text.replace("&amp;", "&").split())
         banner = Table(
-            [[Paragraph(f"Slide {s_num} · {s_ttl}", st["banner_t"]), Paragraph(f"{s_spot}  |  {s_dur}", st["banner_s"])]],
+            [[Paragraph(f"Slide {s_num} · {s_ttl}", st["banner_t"]), Paragraph(f"{s_spot}  |  {s_sec}s (~{wc}w)", st["banner_s"])]],
             colWidths=[11.4 * cm, 5.6 * cm],
         )
         banner.setStyle(TableStyle([
