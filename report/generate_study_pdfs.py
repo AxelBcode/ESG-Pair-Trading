@@ -211,7 +211,7 @@ def build_presentation_script_pdf(all_cmp: dict, win_cmp: dict, by_sector: dict,
     story.append(Spacer(1, 0.35 * cm))
     story.append(Paragraph("Sustainability and ESG Data Analytics (Fall 2026)<br/>Final Individual Presentation", st["sub"]))
     story.append(Paragraph("Complete English Oral Presentation Script &amp; Q&amp;A Guide", st["title"]))
-    story.append(Paragraph("Aligned slide-by-slide with <i>411480091_Axel-BAUER_ESG-Pair-Trading_Final-Individual-Slides.pptx</i> (14 Slides + Presenter Notes, Target: 6:00 min / ~140 wpm)", st["sub"]))
+    story.append(Paragraph("Aligned slide-by-slide with <i>411480091_Axel-BAUER_ESG-Pair-Trading_Final-Individual-Slides.pptx</i> (14 Slides + Presenter Notes, Target: &le; 6:00 min / ~110 wpm)", st["sub"]))
     story.append(Spacer(1, 0.3 * cm))
 
     meta_rows = [
@@ -232,7 +232,7 @@ def build_presentation_script_pdf(all_cmp: dict, win_cmp: dict, by_sector: dict,
     for s_num, s_ttl, s_spot, s_sec, _, s_txt in slides_data:
         wc = len(s_txt.split())
         pace_rows.append([str(s_num), escape(s_ttl), escape(s_spot), str(wc), f"{s_sec}s"])
-    pace_rows.append(["Total", f"{len(slides_data)} Slides (at ~140 words/min)", f"All {len(slides_data)} Spotlights", str(total_words), f"{total_sec // 60}:{total_sec % 60:02d}"])
+    pace_rows.append(["Total", f"{len(slides_data)} Slides (at ~110 wpm + pauses)", f"All {len(slides_data)} Spotlights", str(total_words), f"{total_sec // 60}:{total_sec % 60:02d}"])
     story.append(_make_table(pace_rows, [1.2 * cm, 8.7 * cm, 3.8 * cm, 1.5 * cm, 1.8 * cm], st, first_col_bold=True, highlight_rows={len(pace_rows) - 1}))
     story.append(PageBreak())
 
