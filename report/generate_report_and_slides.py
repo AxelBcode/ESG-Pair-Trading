@@ -952,6 +952,152 @@ def _add_equation_box(slide, left, top, width, height, img_path: Path, label: st
     slide.shapes.add_picture(str(img_path), pic_x, pic_y, width=pic_w, height=pic_h)
 
 
+def _set_presenter_notes(slide, slide_num: int, total_slides: int, title: str, spotlight: str, seconds: int, cue: str, script: str):
+    """Populate clean PowerPoint Presenter View speaker notes for a slide."""
+    notes_tf = slide.notes_slide.notes_text_frame
+    notes_tf.text = (
+        f"[Slide {slide_num}/{total_slides} · Target: {seconds}s | Spotlight: {spotlight}]\n"
+        f"{cue}\n\n"
+        f"{script}"
+    )
+
+
+def get_presentation_script(all_cmp: dict, win_cmp: dict, by_sector: dict, pair_close: dict, pair_dist: dict) -> list[tuple[int, str, str, int, str, str]]:
+    """Single source of truth for the 14-slide 6:00 English spoken script & PPTX speaker notes."""
+    g = all_cmp["groups"]
+    wg = win_cmp["groups"]
+    whv = win_cmp["hypothesis_verdict"]
+    thresh = all_cmp["params"]["esg_threshold"]
+    e_p = by_sector["Energy"]["stats_tests"]["breakdown_rate_ttest"]["p_value"]
+    s_p = by_sector["Consumer Staples"]["stats_tests"]["breakdown_rate_ttest"]["p_value"]
+    it_p = by_sector["Information Technology"]["stats_tests"]["breakdown_rate_ttest"]["p_value"]
+    sig_sectors = sum(1 for v in by_sector.values() if (v["stats_tests"]["breakdown_rate_ttest"]["p_value"] or 1) < 0.05)
+
+    d_br_win = (wg["esg_close"]["mean_breakdown_rate"] - wg["esg_distant"]["mean_breakdown_rate"]) * 100
+    ret_c = g["esg_close"]["mean_total_return"] * 100
+    ret_d = g["esg_distant"]["mean_total_return"] * 100
+    po_ret = g["price_only"]["mean_total_return"] * 100
+
+    return [
+        (
+            1,
+            "Cover — ESG-Filtered Pairs Trading: A Cointegration Stability Study",
+            "84 PAIRS | 2018–2026",
+            20,
+            "Delivery Cue: Smile, make eye contact, and point once to the title and the 84 Pairs / 2018–2026 spotlight bar.",
+            "Good morning, Professor Day and everyone. My name is Axel Bauer, and today I am presenting my final research project: 'ESG-Filtered Pairs Trading: A Cointegration Stability Study.' Across 84 intra-sector S&P 500 pairs from 2018 to 2026, I will show in six minutes whether ESG risk similarity prevents structural cointegration breakdown.",
+        ),
+        (
+            2,
+            "Outline — Final Individual Report",
+            "4 CHAPTERS",
+            15,
+            "Delivery Cue: Gesture smoothly across the four numbered chapter cards from 01 to 04.",
+            "My presentation covers four chapters: first, pairs trading mechanics and motivation; second, our positioning in academic literature; third, our 28-stock dataset, econometric formulas, and zero-lookahead API; and fourth, empirical results and portfolio takeaways.",
+        ),
+        (
+            3,
+            "1.1 Research Background: Market-Neutral Pairs Trading",
+            "±2σ",
+            25,
+            "Delivery Cue: Point to the PEP vs. KO real-data chart on the right and highlight the ±2σ badge.",
+            "Traditional pairs trading matches two same-sector competitors—like PepsiCo and Coca-Cola shown on the right—whose log-prices move together in long-run equilibrium. Using the log-spread equation at the bottom left, when temporary imbalances push the spread beyond plus or minus two standard deviations—our ±2σ trigger—we buy the laggard and short the leader, profiting purely from mean reversion regardless of broad market direction.",
+        ),
+        (
+            4,
+            "1.2 Research Motivation: Cointegration Breakdown Risk",
+            "13.6 pts",
+            30,
+            "Delivery Cue: Contrast the red Failure Mode card on the left with the green NEE/DUK vs. SO Utilities callout on the right.",
+            "So why do classical pairs fail? Their primary failure mode is structural cointegration breakdown: when an environmental scandal, regulatory fine, or governance crisis strikes one firm permanently, the spread diverges instead of reverting. Price-only filters miss this hidden asymmetry inside sectors. In Utilities, NextEra Energy at 25.0 and Duke Energy at 27.2 sit close, while Southern Company carries 38.6—a 13.6-point ESG gap tied to coal plant cost overruns.",
+        ),
+        (
+            5,
+            "1.3 Research Objective & Testable Hypotheses",
+            "H1 & H2",
+            30,
+            "Delivery Cue: Point to the central research question banner, then down to H1 and H2 with their equation boxes.",
+            "This motivates our central research question: do same-sector pairs with similar ESG risk scores exhibit higher stability over time and better risk-adjusted returns? Hypothesis H1 tests whether ESG-Close pairs suffer lower 252-day rolling return-correlation breakdown rates below 0.50. Hypothesis H2 tests whether ESG-Close pairs achieve higher annualized Sharpe ratios and shallower maximum drawdowns after five basis points of transaction cost per leg.",
+        ),
+        (
+            6,
+            "2. Literature Review & Research Gap",
+            "MARKET-NEUTRAL",
+            30,
+            "Delivery Cue: Scan the three streams down the table and highlight the green Bridge bar at the bottom.",
+            "Thirty-five years of literature anchor this problem across three streams: Engle, Granger, Vidyamurthy, and Gatev formalized cointegration spreads; Do, Faff, Clegg, and Krauss proved non-convergence drives tail losses; and Friede, Pástor, Pedersen, and Berg linked ESG ratings to transition risk. Yet ESG studies focus on long-only tilts while pairs trading relies on backward prices. We bridge both via Sustainalytics ESG gaps, rolling stability, and a live zero-lookahead API.",
+        ),
+        (
+            7,
+            "3.1 Data Universe & Four-Stage Analytical Pipeline",
+            "84 PAIRS",
+            25,
+            "Delivery Cue: Sweep across the four KPI tiles (28, 4, 84, 2,493) and point to Figure 1.",
+            "Turning to methodology, our universe spans 28 liquid S&P 500 equities across four sectors—seven firms each in Utilities, Consumer Staples, Energy, and Information Technology. Pairing strictly within each sector yields 21 pairs per sector, or 84 pairs total, evaluated across 2,493 daily Yahoo Finance prices from 2017 warm-up through December 2026. Figure 1 highlights strong ESG dispersion inside every sector.",
+        ),
+        (
+            8,
+            "3.2 Econometric & Statistical Formulation",
+            "r < 0.50",
+            35,
+            "Delivery Cue: Walk clockwise around the 2×2 STIX formula grid (Cards 1 to 4), pausing on r < 0.50.",
+            "Slide 8 lays out our four core econometric equations cleanly. Card 1 fits the OLS log-price spread and one-lag Engle-Granger test, where formation-year p below 0.05 forms the Price-Only baseline. Card 2 evaluates 252-day rolling return correlation every 21 trading days; Breakdown Rate is the fraction of windows below 0.50. "
+            f"Card 3 splits pairs at the exact median {thresh:.2f}-point ESG gap into ESG-Close versus ESG-Distant, plus our Winning-Pairs filter. Card 4 tests group differences via Welch t-tests and Pearson correlation r.",
+        ),
+        (
+            9,
+            "3.3 Causal Backtest Rules & Flask REST API",
+            "0 LOOKAHEAD",
+            30,
+            "Delivery Cue: Point to the two STIX boxes on the left, then sweep down the Flask API routes on the right.",
+            "To guarantee zero lookahead bias—our zero-lookahead rule—every day-t parameter relies strictly on past observations: 252-day trailing OLS hedge ratios and 60-day Z-score mean and standard deviation shifted by one day, t minus 1. Trades open above 2.0, exit below 0.5, flatten automatically to cash whenever trailing correlation drops below 0.50, and deduct 5 basis points per leg, powered by clean Flask REST endpoints.",
+        ),
+        (
+            10,
+            "4.1 Empirical Group Comparison: All vs. Winners",
+            f"{ret_c:+.1f}% vs {ret_d:+.1f}%",
+            35,
+            "Delivery Cue: Point first to the green ESG-Close rows in the table, then to the Figure 2 comparison bars.",
+            f"Slide 10 presents our empirical findings from 2018 through 2026. Across all 84 pairs, green-highlighted ESG-Close leads on every single dimension: lower breakdown at {g['esg_close']['mean_breakdown_rate']*100:.1f}% versus {g['esg_distant']['mean_breakdown_rate']*100:.1f}%, stronger return correlation, positive net return of {ret_c:+.2f}% versus {ret_d:+.2f}% for ESG-Distant, and positive Sharpe versus negative—outperforming the {g['price_only']['count']}-pair Price-Only baseline at {po_ret:+.2f}%. "
+            f"Even sharper, among the {wg['all_pairs']['count']} winning pairs, ESG-Close delivers {wg['esg_close']['mean_total_return']*100:+.1f}% average return and cuts breakdown nearly in half, from {wg['esg_distant']['mean_breakdown_rate']*100:.1f}% down to {wg['esg_close']['mean_breakdown_rate']*100:.1f}%.",
+        ),
+        (
+            11,
+            "4.2 Sector Evidence & Utilities Case Study",
+            f"{sig_sectors} / 4 SECTORS",
+            35,
+            "Delivery Cue: Highlight the green '-17.2 pts' hero box on the right, then point to DUK/AEP vs. NEE/SO on the left.",
+            f"Sector disaggregation confirms strong statistical significance: {sig_sectors} out of 4 sectors pass p below 0.05 on breakdown—Energy at p = {e_p:.3f}, Consumer Staples at {s_p:.3f}, and Information Technology at {it_p:.3f}. "
+            f"Across the {wg['all_pairs']['count']} winners, ESG-Close reduces breakdown by {abs(d_br_win):.1f} percentage points with significant Pearson r = {whv['h1_stability']['pearson_r']:+.3f} (p = {whv['h1_stability']['pearson_p']:.3f}). "
+            f"In Utilities on the left, Close pair DUK/AEP holds {pair_close['summary']['breakdown_rate']*100:.0f}% breakdown, {pair_close['summary']['total_return']*100:+.1f}% return, and {pair_close['summary']['max_drawdown']*100:.1f}% drawdown, whereas Distant NEE/SO breaks {pair_dist['summary']['breakdown_rate']*100:.1f}% of windows with {pair_dist['summary']['max_drawdown']*100:.1f}% drawdown.",
+        ),
+        (
+            12,
+            "4.3 Research Contributions & Managerial Implications",
+            f"{d_br_win:+.1f} pts",
+            25,
+            "Delivery Cue: Point to the practitioner column and conclude on the dark-navy Takeaway bar.",
+            f"Academically, this study provides a transparent empirical test linking ESG risk similarity to correlation durability. Practically, portfolio managers gain a clear pre-trade screening rule without black-box complexity: combining intra-sector ESG distance screening—especially in transition-exposed sectors—with a 252-day correlation guard cuts structural divergence by {abs(d_br_win):.1f} points among winners and shifts pooled strategy returns positive.",
+        ),
+        (
+            13,
+            "References",
+            "13 STUDIES",
+            5,
+            "Delivery Cue: Pause briefly on the slide without reading titles aloud and move straight to Closing.",
+            "Slide 13 lists the 13 foundational peer-reviewed references supporting our statistical-arbitrage, cointegration, and sustainable-finance methodology.",
+        ),
+        (
+            14,
+            "Closing Q&A — Summary & Live Demo Invitation",
+            "PROFITABLE EDGE",
+            20,
+            "Delivery Cue: Smile, point to the PROFITABLE EDGE strip and GitHub URL, and invite questions.",
+            f"In conclusion, ESG-Close pairs deliver {ret_c:+.2f}% average net return versus {ret_d:+.2f}% for ESG-Distant pairs, with statistically significant stability gains in {sig_sectors} of 4 sectors and {abs(d_br_win):.1f} points lower breakdown among winners. The complete Python engine, Flask API, and 17-chart dashboard are open-source on GitHub. Thank you—I welcome your questions.",
+        ),
+    ]
+
+
 def build_slides(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_sector: dict, pair_close: dict, pair_dist: dict, figs: dict[str, Path]) -> Path:
     prs = Presentation()
     prs.slide_width = Inches(13.333)
@@ -960,7 +1106,6 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_sector: dict,
     cover_img = FIG_DIR / "cover_visual.png"
     g = all_cmp["groups"]
     wg = win_cmp["groups"]
-    st = all_cmp["stats_tests"]
     e_t = by_sector["Energy"]["stats_tests"]["breakdown_rate_ttest"]["p_value"]
     s_t = by_sector["Consumer Staples"]["stats_tests"]["breakdown_rate_ttest"]["p_value"]
     it_t = by_sector["Information Technology"]["stats_tests"]["breakdown_rate_ttest"]["p_value"]
@@ -983,23 +1128,21 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_sector: dict,
     s = prs.slides.add_slide(blank)
     _add_header_and_page_num(s, "Presentation Roadmap", "Outline — Final Individual Report", 2, spotlight=("4 CHAPTERS", "THEORY → METHOD → PROOF", NAVY_RGB))
     chapters = [
-        ("01", "Chapter 1: Introduction", "Focus: Cointegration Breakdown", "Pairs trading mechanics, breakdown risk, central objective & H1/H2 hypotheses."),
-        ("02", "Chapter 2: Literature Review", "Focus: ESG × Stat-Arb Gap", "Cointegration pairs, tail drawdowns, ESG risk pricing & positioning."),
-        ("03", "Chapter 3: Research Method", "Focus: Zero-Lookahead Causal Engine", "28 S&P 500 stocks, 252d breakdown (< 0.50), Welch t-tests & Flask API."),
-        ("04", "Chapter 4: Prototype Results", "Focus: Stability & Positive Return", "84 pairs (2018–2026), sector evidence & portfolio takeaways."),
+        ("01", "Chapter 1: Introduction", "Pairs trading mechanics, breakdown risk & H1/H2 hypotheses."),
+        ("02", "Chapter 2: Literature & Gap", "Cointegration & ESG finance positioning in a single bridge."),
+        ("03", "Chapter 3: Research Method", "28 stocks, 252d breakdown (< 0.50), causal Z-score & Flask API."),
+        ("04", "Chapter 4: Prototype Results", "84 pairs (2018–2026), sector tests & portfolio takeaways."),
     ]
-    for i, (num_tag, ttl, focus_tag, desc) in enumerate(chapters):
+    for i, (num_tag, ttl, desc) in enumerate(chapters):
         col = i % 2
         row = i // 2
         x = Inches(0.70 + col * 6.10)
-        y = Inches(1.52 + row * 2.65)
-        _add_card(s, x, y, Inches(5.80), Inches(2.38), WHITE_RGB, border_rgb=NAVY_RGB, border_pt=1.2)
-        _add_rect(s, x, y, Inches(5.80), Inches(0.48), NAVY_RGB)
-        _add_text(s, x + Inches(0.18), y + Inches(0.07), Inches(0.55), Inches(0.34), num_tag, font_size=15, bold=True, color=WHITE_RGB, font_name="Cambria")
-        _add_text(s, x + Inches(0.70), y + Inches(0.07), Inches(4.95), Inches(0.34), ttl, font_size=15, bold=True, color=GOLD_RGB)
-        _add_card(s, x + Inches(0.18), y + Inches(0.62), Inches(5.44), Inches(0.36), RGBColor(0xEE, 0xF2, 0xFA), border_rgb=ICE_RGB, border_pt=0.8, radius=0.12)
-        _add_text(s, x + Inches(0.28), y + Inches(0.66), Inches(5.20), Inches(0.28), focus_tag, font_size=11.5, bold=True, color=NAVY_RGB)
-        _add_text(s, x + Inches(0.18), y + Inches(1.12), Inches(5.44), Inches(1.05), desc, font_size=14.5, color=TEXT_RGB)
+        y = Inches(1.58 + row * 2.60)
+        _add_card(s, x, y, Inches(5.80), Inches(2.25), WHITE_RGB, border_rgb=NAVY_RGB, border_pt=1.2)
+        _add_rect(s, x, y, Inches(5.80), Inches(0.50), NAVY_RGB)
+        _add_text(s, x + Inches(0.18), y + Inches(0.08), Inches(0.55), Inches(0.34), num_tag, font_size=15, bold=True, color=WHITE_RGB, font_name="Cambria")
+        _add_text(s, x + Inches(0.70), y + Inches(0.08), Inches(4.95), Inches(0.34), ttl, font_size=15, bold=True, color=GOLD_RGB)
+        _add_text(s, x + Inches(0.22), y + Inches(0.84), Inches(5.36), Inches(1.10), desc, font_size=15.0, color=TEXT_RGB)
 
     # Slide 3: 1.1 Research Background
     s = prs.slides.add_slide(blank)
@@ -1088,9 +1231,9 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_sector: dict,
     _add_rich_bullets(s, Inches(7.15), Inches(4.02), Inches(5.28), Inches(1.05), [("Higher Sharpe & Lower MDD:", "Superior causal Z-score returns after 5 bps/leg cost.")], font_size=14.5, bullet="")
     _add_equation_box(s, Inches(7.15), Inches(5.25), Inches(5.28), Inches(1.12), figs["eq_sharpe_mdd"], label="H2 PERFORMANCE METRICS", accent_rgb=GOLD_RGB)
 
-    # Slide 6: 2.1 Literature Review Table
+    # Slide 6: 2. Literature Review & Research Gap (Merged for crisp 6-minute flow)
     s = prs.slides.add_slide(blank)
-    _add_header_and_page_num(s, "Chapter 2 · Literature Review", "2.1 Key Theories & Related Work", 6, spotlight=("1987–2022", "35 YEARS OF RESEARCH", NAVY_RGB))
+    _add_header_and_page_num(s, "Chapter 2 · Literature & Gap", "2. Literature Review & Research Gap", 6, spotlight=("MARKET-NEUTRAL", "1987–2022 · RESEARCH GAP", GREEN_RGB))
     _add_table(
         s,
         Inches(0.65),
@@ -1098,43 +1241,21 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_sector: dict,
         Inches(12.03),
         Inches(4.35),
         [
-            ["Research Stream", "Core Insight", "Key References"],
-            ["Distance & Cointegration", "Stationary I(1) spreads outperform random pairs via mean reversion.", "Engle & Granger (1987); Johansen (1991); Vidyamurthy (2004); Gatev et al. (2006)"],
-            ["Breakdown & Tail Losses", "Non-convergence & regime shifts drive severe pairs-trading drawdowns.", "Do & Faff (2010); Krink & Paterlini (2011); Krauss (2017); Clegg & Krauss (2018)"],
-            ["ESG Risk & Pricing", "ESG profiles price climate transition exposure and rating dispersion.", "Friede et al. (2015); Pástor et al. (2021); Pedersen et al. (2021); Berg et al. (2022)"],
+            ["Stream & Key Studies", "Prior Limitation", "This Study's Bridge"],
+            ["Cointegration Pairs (Engle-Granger 1987; Gatev 2006)", "Coarse sectors & historical price alone.", "Sector pairing + Sustainalytics ESG gap."],
+            ["Breakdown Risk (Do-Faff 2010; Clegg-Krauss 2018)", "Regime breaks lack non-price guard.", "252d rolling corr (< 0.50) cash exit."],
+            ["ESG Risk Pricing (Friede 2015; Pedersen 2021; Berg 2022)", "Focused on long-only tilts & momentum.", "Applied to market-neutral stat-arb."],
         ],
-        [2.93, 5.40, 3.70],
+        [4.43, 3.70, 3.90],
         body_pt=12.5,
-    )
-    _add_card(s, Inches(0.65), Inches(5.96), Inches(12.03), Inches(0.76), RGBColor(0xEE, 0xF2, 0xFA), border_rgb=NAVY_RGB, border_pt=1.0, radius=0.08)
-    _add_rect(s, Inches(0.65), Inches(6.02), Inches(0.08), Inches(0.64), GOLD_RGB)
-    _add_text(s, Inches(0.88), Inches(6.14), Inches(11.65), Inches(0.44), "Synthesis: Breakdown drives tail risk and ESG prices transition risk — yet both streams stay disconnected.", font_size=13.5, bold=True, color=NAVY_RGB)
-
-    # Slide 7: 2.2 Research Gap
-    s = prs.slides.add_slide(blank)
-    _add_header_and_page_num(s, "Chapter 2 · Literature Review", "2.2 Identified Research Gap & Study Positioning", 7, spotlight=("MARKET-NEUTRAL", "FIRST ESG STABILITY FILTER", GREEN_RGB))
-    _add_table(
-        s,
-        Inches(0.65),
-        Inches(1.45),
-        Inches(12.03),
-        Inches(4.30),
-        [
-            ["Dimension", "Prior Literature Limitation", "This Study's Contribution"],
-            ["ESG Factor Usage", "Long-only tilts, exclusions & momentum.", "Market-neutral ESG pair similarity filter."],
-            ["Pair Filtering", "Sector matching & backward prices only.", "Intra-sector + Sustainalytics ESG risk gap."],
-            ["Validation & Tooling", "Full-sample metrics & static scripts.", "Zero-lookahead backtest + live Flask API."],
-        ],
-        [2.63, 4.70, 4.70],
-        body_pt=13.0,
     )
     _add_card(s, Inches(0.65), Inches(5.96), Inches(12.03), Inches(0.76), RGBColor(0xE8, 0xF7, 0xF0), border_rgb=GREEN_RGB, border_pt=1.0, radius=0.08)
     _add_rect(s, Inches(0.65), Inches(6.02), Inches(0.08), Inches(0.64), GREEN_RGB)
-    _add_text(s, Inches(0.88), Inches(6.14), Inches(11.65), Inches(0.44), "Bridge: Sustainalytics ESG Risk Gap  →  252-Day Rolling Correlation Guard  →  Zero-Lookahead Statistical Arbitrage", font_size=13, bold=True, color=GREEN_RGB)
+    _add_text(s, Inches(0.88), Inches(6.14), Inches(11.65), Inches(0.44), "Bridge: ESG Risk Gap  →  252d Correlation Guard (< 0.50)  →  Zero-Lookahead Stat-Arb", font_size=13.5, bold=True, color=GREEN_RGB)
 
-    # Slide 8: 3.1 Research Method — Pipeline & Dataset
+    # Slide 7: 3.1 Research Method — Pipeline & Dataset
     s = prs.slides.add_slide(blank)
-    _add_header_and_page_num(s, "Chapter 3 · Research Method", "3.1 Data Universe & Four-Stage Analytical Pipeline", 8, spotlight=("84 PAIRS", "28 STOCKS · 4 SECTORS", NAVY_RGB))
+    _add_header_and_page_num(s, "Chapter 3 · Research Method", "3.1 Data Universe & Four-Stage Analytical Pipeline", 7, spotlight=("84 PAIRS", "28 STOCKS · 4 SECTORS", NAVY_RGB))
     kpi_tiles = [
         ("28", "S&P 500 Equities", NAVY_RGB),
         ("4", "Sectors (7 Stocks Each)", GOLD_RGB),
@@ -1148,14 +1269,14 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_sector: dict,
         _add_text(s, kx + Inches(0.10), Inches(1.69), Inches(2.65), Inches(0.28), k_lbl, font_size=10.5, bold=True, color=SLATE_RGB, align=PP_ALIGN.CENTER)
     s.shapes.add_picture(str(figs["fig1"]), Inches(0.89), Inches(2.12), width=Inches(11.55))
 
-    # Slide 9: 3.2 Simple Statistical Specification (2x2 Formula Cards)
+    # Slide 8: 3.2 Simple Statistical Specification (2x2 Formula Cards)
     s = prs.slides.add_slide(blank)
-    _add_header_and_page_num(s, "Chapter 3 · Research Method", "3.2 Econometric & Statistical Formulation", 9, spotlight=("r < 0.50", "252D BREAKDOWN CUTOFF", GOLD_RGB))
+    _add_header_and_page_num(s, "Chapter 3 · Research Method", "3.2 Econometric & Statistical Formulation", 8, spotlight=("r < 0.50", "252D BREAKDOWN CUTOFF", GOLD_RGB))
     formula_cards = [
-        ("1. Log-Spread & Engle–Granger Test", figs["eq_spread_eg"], "OLS spread tested via 1-lag ADF; 2018 p < 0.05 defines Price-Only baseline.", NAVY_RGB, GOLD_RGB),
-        ("2. Rolling Co-Movement Breakdown", figs["eq_breakdown"], "252-day trailing return correlation sampled every 21 days (2018–2026).", NAVY_RGB, NAVY_RGB),
-        ("3. Intra-Sector ESG Risk Distance", figs["eq_esg_gap"], f"Median gap ({all_cmp['params']['esg_threshold']:.2f} pts) splits Close vs. Distant; Winners keeps Return > 0%.", GOLD_RGB, NAVY_RGB),
-        ("4. Welch's t-Test & Pearson Correlation", figs["eq_welch"], "Two-sided Welch t-test for group means + Pearson r on continuous ESG gap.", GOLD_RGB, GOLD_RGB),
+        ("1. Log-Spread & Engle–Granger", figs["eq_spread_eg"], "OLS spread + 1-lag ADF; 2018 p < 0.05 baseline.", NAVY_RGB, GOLD_RGB),
+        ("2. Rolling Breakdown (< 0.50)", figs["eq_breakdown"], "252d trailing return corr every 21 days (2018–2026).", NAVY_RGB, NAVY_RGB),
+        ("3. Intra-Sector ESG Distance", figs["eq_esg_gap"], f"Median gap ({all_cmp['params']['esg_threshold']:.2f} pts) splits Close vs. Distant.", GOLD_RGB, NAVY_RGB),
+        ("4. Welch t-Test & Pearson r", figs["eq_welch"], "Unequal-variance t-test + linear ESG correlation.", GOLD_RGB, GOLD_RGB),
     ]
     for idx_f, (ftitle, fimg, fcap, hdr_bg, acc_rgb) in enumerate(formula_cards):
         col = idx_f % 2
@@ -1171,9 +1292,9 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_sector: dict,
         _add_equation_box(s, cx + Inches(0.18), cy + Inches(0.50), cw - Inches(0.36), Inches(1.26), fimg, accent_rgb=acc_rgb)
         _add_text(s, cx + Inches(0.18), cy + Inches(1.88), cw - Inches(0.36), Inches(0.62), fcap, font_size=12.5, color=TEXT_RGB)
 
-    # Slide 10: 3.3 Causal Strategy & Flask API
+    # Slide 9: 3.3 Causal Strategy & Flask API
     s = prs.slides.add_slide(blank)
-    _add_header_and_page_num(s, "Chapter 3 · Research Method", "3.3 Causal Backtest Rules & Flask REST API", 10, spotlight=("0 LOOKAHEAD", "t−1 CAUSAL · 5 BPS/LEG", GREEN_RGB))
+    _add_header_and_page_num(s, "Chapter 3 · Research Method", "3.3 Causal Backtest Rules & Flask REST API", 9, spotlight=("0 LOOKAHEAD", "t−1 CAUSAL · 5 BPS/LEG", GREEN_RGB))
     _add_card(s, Inches(0.65), Inches(1.45), Inches(5.80), Inches(5.16), WHITE_RGB, border_rgb=NAVY_RGB, border_pt=1.2)
     _add_text(s, Inches(0.90), Inches(1.62), Inches(5.30), Inches(0.42), "Zero-Lookahead Z-Score + Guard", font_size=17, bold=True, color=NAVY_RGB)
     _add_equation_box(s, Inches(0.90), Inches(2.16), Inches(5.30), Inches(1.12), figs["eq_zscore"], label="CAUSAL 60-DAY Z-SCORE", accent_rgb=NAVY_RGB)
@@ -1197,27 +1318,26 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_sector: dict,
     _add_rich_bullets(
         s,
         Inches(7.10),
-        Inches(2.26),
+        Inches(2.38),
         Inches(5.35),
-        Inches(4.10),
+        Inches(3.90),
         [
-            ("GET /", "— 17-chart dashboard + Winner filters."),
+            ("GET /", "— 17-chart dashboard & Winner filters."),
             ("GET /api/universe", "— 28 S&P 500 ESG profiles."),
             ("GET /api/compare", "— Cohort stats, Welch t & Pearson r."),
-            ("GET /api/pair", "— Pair corr, Z-score & equity curve."),
-            ("POST /api/upload-esg", "— Custom CSV universe upload."),
+            ("GET /api/pair & /upload-esg", "— Pair trace & custom CSV upload."),
         ],
-        font_size=13.5,
-        space_after=14,
+        font_size=14.0,
+        space_after=18,
     )
 
-    # Slide 11: 4.1 Expected & Prototype Results — Group Comparison
+    # Slide 10: 4.1 Expected & Prototype Results — Group Comparison
     s = prs.slides.add_slide(blank)
     _add_header_and_page_num(
         s,
         "Chapter 4 · Expected & Prototype Results",
         "4.1 Empirical Group Comparison: All vs. Winners",
-        11,
+        10,
         spotlight=(f"{ret_close:+.1f}% vs {ret_dist:+.1f}%", "CLOSE VS. DISTANT RETURN", GREEN_RGB),
     )
     _add_table(
@@ -1239,13 +1359,13 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_sector: dict,
     )
     s.shapes.add_picture(str(figs["fig2"]), Inches(1.83), Inches(3.42), height=Inches(3.50))
 
-    # Slide 12: 4.2 Sector Heterogeneity & Case Study
+    # Slide 11: 4.2 Sector Heterogeneity & Case Study
     s = prs.slides.add_slide(blank)
     _add_header_and_page_num(
         s,
         "Chapter 4 · Expected & Prototype Results",
         "4.2 Sector Evidence & Utilities Case Study",
-        12,
+        11,
         spotlight=(f"{sig_sectors} / 4 SECTORS", "SIGNIFICANT AT p < 0.05", GREEN_RGB),
     )
     s.shapes.add_picture(str(figs["fig4"]), Inches(0.65), Inches(1.30), width=Inches(7.90))
@@ -1271,13 +1391,13 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_sector: dict,
         space_after=14,
     )
 
-    # Slide 13: 4.3 Contributions & Managerial Implications
+    # Slide 12: 4.3 Contributions & Managerial Implications
     s = prs.slides.add_slide(blank)
     _add_header_and_page_num(
         s,
         "Chapter 4 · Expected & Prototype Results",
         "4.3 Research Contributions & Managerial Implications",
-        13,
+        12,
         spotlight=(f"{d_br_win:+.1f} pts", "WINNERS STABILITY EDGE", GREEN_RGB),
     )
     _add_table(
@@ -1297,11 +1417,11 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_sector: dict,
     )
     _add_card(s, Inches(0.65), Inches(5.90), Inches(12.03), Inches(0.90), NAVY_RGB, border_rgb=GOLD_RGB, border_pt=1.2, radius=0.06)
     _add_rect(s, Inches(0.65), Inches(5.96), Inches(0.09), Inches(0.78), GOLD_RGB)
-    _add_text(s, Inches(0.92), Inches(6.08), Inches(11.55), Inches(0.56), f"Takeaway: Simple ESG screening cuts breakdown by {abs(d_br_win):.1f} pts on winners and turns pooled pairs returns positive.", font_size=14.0, bold=True, color=WHITE_RGB)
+    _add_text(s, Inches(0.92), Inches(6.08), Inches(11.55), Inches(0.56), f"Takeaway: ESG screening cuts breakdown by {abs(d_br_win):.1f} pts on winners and flips pooled return positive.", font_size=14.0, bold=True, color=WHITE_RGB)
 
-    # Slide 14: References
+    # Slide 13: References
     s = prs.slides.add_slide(blank)
-    _add_header_and_page_num(s, "Bibliography", "References", 14, spotlight=("13 STUDIES", "PEER-REVIEWED BASIS", NAVY_RGB))
+    _add_header_and_page_num(s, "Bibliography", "References", 13, spotlight=("13 STUDIES", "PEER-REVIEWED BASIS", NAVY_RGB))
     _add_card(s, Inches(0.65), Inches(1.35), Inches(12.03), Inches(5.52), WHITE_RGB, border_rgb=ICE_RGB, border_pt=1.2)
     refs_items = [
         ("1. Avramov, D., Cheng, S., Lioui, A., & Tarelli, A. (2022).", "Sustainable investing with ESG rating uncertainty. J. Financial Economics, 145(2), 642–664."),
@@ -1320,14 +1440,18 @@ def build_slides(u: pd.DataFrame, all_cmp: dict, win_cmp: dict, by_sector: dict,
     ]
     _add_rich_bullets(s, Inches(0.88), Inches(1.48), Inches(11.58), Inches(5.26), refs_items, font_size=10.8, bullet="", space_after=3.5)
 
-    # Slide 15: Closing Q&A (repeating all 8 cover metadata items per PDF Slide 11)
+    # Slide 14: Closing Q&A (repeating all 8 cover metadata items per PDF Slide 11)
     _add_cover_or_closing(
         prs,
         is_closing=True,
-        page_num=15,
+        page_num=14,
         cover_img=cover_img,
         spotlight_banner=("PROFITABLE EDGE", f"ESG-Close {ret_close:+.2f}% vs. Distant {ret_dist:+.2f}%  •  {sig_sectors}/4 Sectors p < 0.05"),
     )
+
+    script_data = get_presentation_script(all_cmp, win_cmp, by_sector, pair_close, pair_dist)
+    for slide, item in zip(prs.slides, script_data):
+        _set_presenter_notes(slide, item[0], len(script_data), item[1], item[2], item[3], item[4], item[5])
 
     pptx_path = REPORT_DIR / "411480091_Axel-BAUER_ESG-Pair-Trading_Final-Individual-Slides.pptx"
     prs.save(str(pptx_path))
